@@ -113,6 +113,13 @@ python scripts/reference/gmx_energy_ref.py runs runs/alchemlyb.json
 npm run compare-gmx-energy -- runs --write validation/gmx-energy-edr.md
 ```
 
+The page gives the same numbers in Chrome, Firefox and WebKit (the engine of Safari): on five
+inputs the results differ by at most 3.4e-14 kT between the browsers. In Chrome on a laptop the
+benzene set (21 windows, 84,021 rows) takes 3 s, a copy of it with 100,000 rows per window 76 s
+and 3.6 GB of memory, and one with 300,000 rows per window (1.1 GB of files) 8 min and 7 GB.
+The versions, the table and the commands are in
+[validation/browsers-and-cost.md](validation/browsers-and-cost.md).
+
 Where FELens differs from alchemlyb on purpose:
 
 - The temperature is read from the file; alchemlyb asks for it.
@@ -144,7 +151,10 @@ Where FELens differs from alchemlyb on purpose:
   file, as alchemlyb does, not read from the TIME(PS) column. The results do not depend on
   them.
 - Block averages, bootstrap errors, λ-schedule suggestions.
-- The cost on very long runs has not been measured.
+- Very long runs: Chrome cannot take more than about 1.1 to 1.5 GB of text in one drop and
+  stops with an out-of-memory message (see
+  [validation/browsers-and-cost.md](validation/browsers-and-cost.md)).
+- Safari itself, phones and older browsers have not been tried.
 
 ## Work of others
 
