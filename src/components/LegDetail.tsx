@@ -23,6 +23,8 @@ function Windows({ analysis }: { analysis: LegAnalysis }) {
   const kept = (part: { kept: number; g: number } | undefined) => (part ? `${part.kept.toLocaleString("en-US")} · g ${formatNumber(part.g, 1)}` : "–");
   // What the reader noted for every file is said once, not on every row.
   const shared = analysis.files.length > 1 ? (analysis.files[0]?.notes ?? []).filter((note) => analysis.files.every((f) => f.notes.includes(note))) : [];
+  // AMBER writes dV/dλ and the MBAR energies at intervals of their own: then both row counts are shown.
+  const twoCounts = analysis.files.some((f) => f.potentialRows !== undefined && f.potentialRows !== f.rows);
   const head = "border-b border-line bg-raised/40 px-4 py-2 font-medium";
   const cell = "border-b border-line/60 px-4 py-2 tabular-nums";
   return (
@@ -44,7 +46,7 @@ function Windows({ analysis }: { analysis: LegAnalysis }) {
             <tr className="text-[12px] text-muted">
               <th className={cx(head, "text-right")}>State</th>
               <th className={cx(head, "text-left")}>λ</th>
-              <th className={cx(head, "text-right")}>Rows</th>
+              <th className={cx(head, "whitespace-nowrap text-right")}>{twoCounts ? "Rows: dV/dλ · energies" : "Rows"}</th>
               <th className={cx(head, "text-right")}>Time</th>
               {thinned && <th className={cx(head, "text-right")}>Kept for TI</th>}
               {thinned && <th className={cx(head, "text-right")}>Kept for BAR, MBAR</th>}
@@ -56,7 +58,10 @@ function Windows({ analysis }: { analysis: LegAnalysis }) {
               <tr key={file.path}>
                 <td className={cx(cell, "text-right text-muted")}>{i}</td>
                 <td className={cx(cell, "text-left text-ink")}>{file.sampledStates > 1 ? `${file.sampledStates} states` : formatLambda(file.lambda)}</td>
-                <td className={cx(cell, "text-right text-ink")}>{file.rows.toLocaleString("en-US")}</td>
+                <td className={cx(cell, "whitespace-nowrap text-right text-ink")}>
+                  {file.rows.toLocaleString("en-US")}
+                  {twoCounts && ` · ${file.potentialRows === undefined ? "–" : file.potentialRows.toLocaleString("en-US")}`}
+                </td>
                 <td className={cx(cell, "whitespace-nowrap text-right text-muted")}>{timeRange(file.timeRange)}</td>
                 {thinned && <td className={cx(cell, "whitespace-nowrap text-right text-ink")}>{kept(file.dhdl)}</td>}
                 {thinned && <td className={cx(cell, "whitespace-nowrap text-right text-ink")}>{kept(file.uNk)}</td>}

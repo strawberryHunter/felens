@@ -1,0 +1,2266 @@
+
+          -------------------------------------------------------
+          Amber 16 PMEMD                              2016
+          -------------------------------------------------------
+
+| PMEMD implementation of SANDER, Release 16
+
+| Run on 12/31/2017 at 13:28:12
+
+|   Executable path:
+| Working directory:
+|          Hostname:
+
+  [-O]verwriting output
+
+File Assignments:
+|   MDIN: ti.in                                                                 
+|  MDOUT: ti-0.00.out                                                           
+| INPCRD: heat-0.00.rst7                                                        
+|   PARM: ti.parm7                                                              
+| RESTRT: ti-0.00.rst7                                                          
+|   REFC: heat-0.00.rst7                                                        
+|  MDVEL: mdvel                                                                 
+|   MDEN: ti-0.00.en                                                            
+|  MDCRD: ti-0.00.nc                                                            
+| MDINFO: ti-0.00.info                                                          
+|  MDFRC: mdfrc                                                                 
+
+
+ Here is the input file:
+
+TI/FEP, NpT, decharge transformation                                           
+ &cntrl                                                                        
+ ! please adjust namelist parameters to your needs!                            
+                                                                               
+ ! parameters for general MD                                                   
+ imin = 0, nstlim = 500000, irest = 1, ntx = 5, dt = 0.002,                    
+ ntt = 3, temp0 = 298.0, gamma_ln = 2.0, ig = -1,                              
+ ntb = 2,                                                                      
+ ntp = 1, barostat = 2, pres0 = 1.01325, taup = 2.0,                           
+ ntwe = 100, ntwx = 10000, ntpr = 1000, ntwr = 50000, ntave = 50000,           
+ ioutfm = 1, iwrap = 1, ntxo = 2,                                              
+                                                                               
+ ! parameters for alchemical free energy simulation                            
+ ntc = 2, ntf = 1,                                                             
+ noshakemask = ':1,2',                                                         
+                                                                               
+ icfe = 1, ifsc = 0, clambda = 0.00, scalpha = 0.5, scbeta = 12.0,             
+ ifmbar = 1, mbar_lambda = 0.00 0.25 0.50 0.75 1.00,                           
+ mbar_states = 5, bar_intervall = 1000,   ! ntpr = bar_intervall for alchemical
+                                                                               
+ timask1=':1', timask2=':2',                                                   
+scmask1='',                                                                    
+scmask2='',                                                                    
+ crgmask = ':2@H34',                                                           
+ /                                                                             
+ &ewald                                                                        
+ /                                                                             
+
+
+Note: ig = -1. Setting random seed to   196982 based on wallclock time in 
+      microseconds.
+| irandom = 1, using AMBER's internal random number generator (default).
+ 
+|--------------------- INFORMATION ----------------------
+| GPU (CUDA) Version of PMEMD in use: NVIDIA GPU IN USE.
+|                    Version 16.0.0
+| 
+|                      02/25/2016
+| 
+| Implementation by:
+|                    Ross C. Walker     (SDSC)
+|                    Scott Le Grand     (nVIDIA)
+| 
+| Precision model in use:
+|      [SPFP] - Single Precision Forces, 64-bit Fixed Point
+|               Accumulation. (Default)
+| 
+|--------------------------------------------------------
+ 
+|----------------- CITATION INFORMATION -----------------
+|
+|    When publishing work that utilized the CUDA version
+|    of AMBER, please cite the following in addition to
+|    the regular AMBER citations:
+|
+|  - Romelia Salomon-Ferrer; Andreas W. Goetz; Duncan
+|    Poole; Scott Le Grand; Ross C. Walker "Routine
+|    microsecond molecular dynamics simulations with
+|    AMBER - Part II: Particle Mesh Ewald", J. Chem.
+|    Theory Comput., 2013, 9 (9), pp3878-3888,
+|    DOI: 10.1021/ct400314y.
+|
+|  - Andreas W. Goetz; Mark J. Williamson; Dong Xu;
+|    Duncan Poole; Scott Le Grand; Ross C. Walker
+|    "Routine microsecond molecular dynamics simulations
+|    with AMBER - Part I: Generalized Born", J. Chem.
+|    Theory Comput., 2012, 8 (5), pp1542-1555.
+|
+|  - Scott Le Grand; Andreas W. Goetz; Ross C. Walker
+|    "SPFP: Speed without compromise - a mixed precision
+|    model for GPU accelerated molecular dynamics
+|    simulations.", Comp. Phys. Comm., 2013, 184
+|    pp374-380, DOI: 10.1016/j.cpc.2012.09.022
+|
+|    When publishing work that utilized the CUDA version
+|    of TI, BAR, MBAR or FEP please cite the following 
+|    in addition to the regular AMBER GPU citations:
+|
+|  - Daniel J. Mermelstein; Charles Lin; Gard Nelson; 
+|    Rachael Kretsch; J. Andrew McCammon;Ross C. Walker
+|    "Fast and Flexible GPU Accelerated Binding 
+|    "Free Energy Calculations within the AMBER Molecular
+|    "Dynamics Package" J. Comp. Chem., 2017, in review.
+|
+|
+|--------------------------------------------------------
+ 
+|------------------- GPU DEVICE INFO --------------------
+|
+|            CUDA_VISIBLE_DEVICES: 0
+|   CUDA Capable Devices Detected:      1
+|           CUDA Device ID in use:      0
+|                CUDA Device Name: GeForce GTX 1080 Ti
+|     CUDA Device Global Mem Size:  11172 MB
+| CUDA Device Num Multiprocessors:     28
+|           CUDA Device Core Freq:   1.58 GHz
+|
+|--------------------------------------------------------
+ 
+ 
+| Conditional Compilation Defines Used:
+| PUBFFT
+| BINTRAJ
+| CUDA
+| EMIL
+
+| Largest sphere to fit in unit cell has radius =    33.603
+
+| New format PARM file being parsed.
+| Version =    1.000 Date = 12/18/17 Time = 17:41:55
+
+| Note: 1-4 EEL scale factors are being read from the topology file.
+
+| Note: 1-4 VDW scale factors are being read from the topology file.
+| Duplicated    0 dihedrals
+
+| Duplicated    0 dihedrals
+
+--------------------------------------------------------------------------------
+   1.  RESOURCE   USE: 
+--------------------------------------------------------------------------------
+
+ getting box info from netcdf restart file
+ NATOM  =   46594 NTYPES =      28 NBONH =   43476 MBONA  =    3193
+ NTHETH =    6829 MTHETA =    4351 NPHIH =   13982 MPHIA  =   13700
+ NHPARM =       0 NPARM  =       0 NNB   =   87745 NRES   =   13889
+ NBONA  =    3193 NTHETA =    4351 NPHIA =   13700 NUMBND =      89
+ NUMANG =     195 NPTRA  =     203 NATYP =      50 NPHB   =       1
+ IFBOX  =       1 NMXRS  =      43 IFCAP =       0 NEXTRA =       0
+ NCOPY  =       0
+
+| Coordinate Index Table dimensions:    19   14   17
+| Direct force subcell size =     4.6260    4.8005    4.6240
+
+     BOX TYPE: RECTILINEAR
+
+--------------------------------------------------------------------------------
+   2.  CONTROL  DATA  FOR  THE  RUN
+--------------------------------------------------------------------------------
+
+L0                                                                              
+
+General flags:
+     imin    =       0, nmropt  =       0
+
+Nature and format of input:
+     ntx     =       5, irest   =       1, ntrx    =       1
+
+Nature and format of output:
+     ntxo    =       2, ntpr    =    1000, ntrx    =       1, ntwr    =   50000
+     iwrap   =       1, ntwx    =   10000, ntwv    =       0, ntwe    =     100
+     ioutfm  =       1, ntwprt  =       0, idecomp =       0, rbornstat=      0
+
+Potential function:
+     ntf     =       1, ntb     =       2, igb     =       0, nsnb    =      25
+     ipol    =       0, gbsa    =       0, iesp    =       0
+     dielc   =   1.00000, cut     =   8.00000, intdiel =   1.00000
+
+Frozen or restrained atoms:
+     ibelly  =       0, ntr     =       0
+
+Molecular dynamics:
+     nstlim  =    500000, nscm    =      1000, nrespa  =         1
+     t       =   0.00000, dt      =   0.00200, vlimit  =  -1.00000
+
+Langevin dynamics temperature regulation:
+     ig      =  196982
+     temp0   = 298.00000, tempi   =   0.00000, gamma_ln=   2.00000
+
+Pressure regulation:
+     ntp     =       1
+     pres0   =   1.01325, comp    =  44.60000, taup    =   2.00000
+     Monte-Carlo Barostat:
+     mcbarint  =     100
+
+SHAKE:
+     ntc     =       2, jfastw  =       0
+     tol     =   0.00001
+
+Free energy options:
+     icfe    =       1, ifsc    =       0, klambda =       1
+     clambda =  0.0000, scalpha =  0.5000, scbeta  = 12.0000
+     sceeorder =       2
+     dynlmb =  0.0000 logdvdl =       0
+
+FEP MBAR options:
+     ifmbar  =       1,  bar_intervall =     1000
+     mbar_states =       5
+
+| Intermolecular bonds treatment:
+|     no_intermolecular_bonds =       1
+
+| Energy averages sample interval:
+|     ene_avg_sampling =       1
+
+Ewald parameters:
+     verbose =       0, ew_type =       0, nbflag  =       1, use_pme =       1
+     vdwmeth =       1, eedmeth =       1, netfrc  =       1
+     Box X =   87.894   Box Y =   67.207   Box Z =   78.608
+     Alpha =   90.000   Beta  =   90.000   Gamma =   90.000
+     NFFT1 =   96       NFFT2 =   64       NFFT3 =   80
+     Cutoff=    8.000   Tol   =0.100E-04
+     Ewald Coefficient =  0.34864
+     Interpolation order =    4
+     TI Mask 1 :1; matches     43 atoms
+     TI Mask 2 :2; matches     43 atoms
+     TI region 1:   46551 atoms
+     TI region 2:   46551 atoms
+Removing charge of       0.1510 from atom      86
+Total charge of   0.15104700 removed from       1 atoms
+
+    MBAR - lambda values considered:
+       5 total:  0.0000 0.2500 0.5000 0.7500 1.0000
+    Extra energies will be computed    500 times.
+     Checking for mismatched coordinates.
+ Noshake mask :1,2; matches      86 atoms.
+| MONTE CARLO BAROSTAT IMPORTANT NOTE:
+|   The Monte-Carlo barostat does not require the virial to adjust the system volume.
+|   Since it is an expensive calculation, it is skipped for efficiency. A side-effect
+|   is that the reported pressure is always 0 because it is not calculated.
+
+--------------------------------------------------------------------------------
+   3.  ATOMIC COORDINATES AND VELOCITIES
+--------------------------------------------------------------------------------
+
+L0                                                                              
+ begin time read from input coords =    20.000 ps
+
+ 
+ Number of triangulated 3-point waters found:    13488
+   Removing shake constraints from C22   L0    1 -- H41   L0    1
+   Removing shake constraints from C22   L0    1 -- H42   L0    1
+   Removing shake constraints from C21   L0    1 -- H39   L0    1
+   Removing shake constraints from C21   L0    1 -- H40   L0    1
+   Removing shake constraints from C20   L0    1 -- H38   L0    1
+   Removing shake constraints from C19   L0    1 -- H37   L0    1
+   Removing shake constraints from C18   L0    1 -- H36   L0    1
+   Removing shake constraints from C15   L0    1 -- H35   L0    1
+   Removing shake constraints from C14   L0    1 -- H34   L0    1
+   Removing shake constraints from C13   L0    1 -- H33   L0    1
+   Removing shake constraints from C10   L0    1 -- H32   L0    1
+   Removing shake constraints from C9    L0    1 -- H31   L0    1
+   Removing shake constraints from C8    L0    1 -- H30   L0    1
+   Removing shake constraints from N5    L0    1 -- H29   L0    1
+   Removing shake constraints from N4    L0    1 -- H43   L0    1
+   Removing shake constraints from N4    L0    1 -- H28   L0    1
+   Removing shake constraints from C1    L0    1 -- H25   L0    1
+   Removing shake constraints from C1    L0    1 -- H26   L0    1
+   Removing shake constraints from C1    L0    1 -- H27   L0    1
+   Removing shake constraints from C22   L0    2 -- H41   L0    2
+   Removing shake constraints from C22   L0    2 -- H42   L0    2
+   Removing shake constraints from C21   L0    2 -- H39   L0    2
+   Removing shake constraints from C21   L0    2 -- H40   L0    2
+   Removing shake constraints from C20   L0    2 -- H38   L0    2
+   Removing shake constraints from C19   L0    2 -- H37   L0    2
+   Removing shake constraints from C18   L0    2 -- H36   L0    2
+   Removing shake constraints from C15   L0    2 -- H35   L0    2
+   Removing shake constraints from C14   L0    2 -- H34   L0    2
+   Removing shake constraints from C13   L0    2 -- H33   L0    2
+   Removing shake constraints from C10   L0    2 -- H32   L0    2
+   Removing shake constraints from C9    L0    2 -- H31   L0    2
+   Removing shake constraints from C8    L0    2 -- H30   L0    2
+   Removing shake constraints from N5    L0    2 -- H29   L0    2
+   Removing shake constraints from N4    L0    2 -- H43   L0    2
+   Removing shake constraints from N4    L0    2 -- H28   L0    2
+   Removing shake constraints from C1    L0    2 -- H25   L0    2
+   Removing shake constraints from C1    L0    2 -- H26   L0    2
+   Removing shake constraints from C1    L0    2 -- H27   L0    2
+ Number of shake restraints removed:       38
+
+     Sum of charges for TI region  1 =   0.00001978
+     Forcing neutrality...
+
+
+     Sum of charges for TI region  2 =  -0.15102723
+     Assuming uniform neutralizing plasma
+
+| Dynamic Memory, Types Used:
+| Reals             2476819
+| Integers          2359000
+
+| Nonbonded Pairs Initial Allocation:     7782362
+
+| GPU memory information (estimate):
+| KB of GPU memory in use:    240163
+| KB of CPU memory in use:     52663
+
+--------------------------------------------------------------------------------
+   4.  RESULTS
+--------------------------------------------------------------------------------
+
+| MC Barostat: Decreasing size of volume moves
+
+MBAR Energy analysis:
+Energy at 0.0000 = -143953.8045
+Energy at 0.2500 = -143954.5926
+Energy at 0.5000 = -143955.3806
+Energy at 0.7500 = -143956.1687
+Energy at 1.0000 = -143956.9568
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =     1000   TIME(PS) =      22.000  TEMP(K) =   283.42  PRESS =     0.0
+ Etot   =   -116854.0994  EKtot   =     27099.7051  EPtot      =   -143953.8045
+ BOND   =      1181.9188  ANGLE   =      3026.9722  DIHED      =      4879.9464
+ 1-4 NB =      1417.2238  1-4 EEL =     15998.2083  VDWAALS    =     17414.5628
+ EELEC  =   -187872.6369  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    466310.1949
+                                                    Density    =         1.0217
+ DV/DL  =        -3.1522
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =     1000   TIME(PS) =      22.000  TEMP(K) =   283.42  PRESS =     0.0
+ Etot   =   -116854.0994  EKtot   =     27099.7051  EPtot      =   -143953.8045
+ BOND   =      1181.9188  ANGLE   =      3026.9722  DIHED      =      4879.9464
+ 1-4 NB =      1417.2238  1-4 EEL =     15998.2083  VDWAALS    =     17414.5628
+ EELEC  =   -187872.6369  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    466310.1949
+                                                    Density    =         1.0217
+ DV/DL  =        -3.1522
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -140313.2833
+Energy at 0.2500 = -140314.1951
+Energy at 0.5000 = -140315.1068
+Energy at 0.7500 = -140316.0185
+Energy at 1.0000 = -140316.9303
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =     2000   TIME(PS) =      24.000  TEMP(K) =   294.61  PRESS =     0.0
+ Etot   =   -112143.5528  EKtot   =     28169.7305  EPtot      =   -140313.2833
+ BOND   =      1216.3564  ANGLE   =      3036.6822  DIHED      =      4924.3247
+ 1-4 NB =      1412.0245  1-4 EEL =     15946.4724  VDWAALS    =     15733.1940
+ EELEC  =   -182582.3375  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    464990.9295
+                                                    Density    =         1.0246
+ DV/DL  =        -3.6470
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =     2000   TIME(PS) =      24.000  TEMP(K) =   294.61  PRESS =     0.0
+ Etot   =   -112143.5528  EKtot   =     28169.7305  EPtot      =   -140313.2833
+ BOND   =      1216.3564  ANGLE   =      3036.6822  DIHED      =      4924.3247
+ 1-4 NB =      1412.0245  1-4 EEL =     15946.4724  VDWAALS    =     15733.1940
+ EELEC  =   -182582.3375  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    464990.9295
+                                                    Density    =         1.0246
+ DV/DL  =        -3.6470
+ ------------------------------------------------------------------------------
+
+| MC Barostat: Decreasing size of volume moves
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139406.4280
+Energy at 0.2500 = -139406.8426
+Energy at 0.5000 = -139407.2571
+Energy at 0.7500 = -139407.6717
+Energy at 1.0000 = -139408.0863
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =     3000   TIME(PS) =      26.000  TEMP(K) =   298.66  PRESS =     0.0
+ Etot   =   -110849.4202  EKtot   =     28557.0078  EPtot      =   -139406.4280
+ BOND   =      1218.1924  ANGLE   =      3172.1407  DIHED      =      4902.7566
+ 1-4 NB =      1402.1149  1-4 EEL =     15986.8800  VDWAALS    =     15382.8816
+ EELEC  =   -181471.3941  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    465131.4033
+                                                    Density    =         1.0243
+ DV/DL  =        -1.6583
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =     3000   TIME(PS) =      26.000  TEMP(K) =   298.66  PRESS =     0.0
+ Etot   =   -110849.4202  EKtot   =     28557.0078  EPtot      =   -139406.4280
+ BOND   =      1218.1924  ANGLE   =      3172.1407  DIHED      =      4902.7566
+ 1-4 NB =      1402.1149  1-4 EEL =     15986.8800  VDWAALS    =     15382.8816
+ EELEC  =   -181471.3941  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    465131.4033
+                                                    Density    =         1.0243
+ DV/DL  =        -1.6583
+ ------------------------------------------------------------------------------
+
+| MC Barostat: Decreasing size of volume moves
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139580.8502
+Energy at 0.2500 = -139581.8416
+Energy at 0.5000 = -139582.8330
+Energy at 0.7500 = -139583.8244
+Energy at 1.0000 = -139584.8158
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =     4000   TIME(PS) =      28.000  TEMP(K) =   298.59  PRESS =     0.0
+ Etot   =   -111030.0299  EKtot   =     28550.8203  EPtot      =   -139580.8502
+ BOND   =      1189.7431  ANGLE   =      3127.5765  DIHED      =      4878.9727
+ 1-4 NB =      1405.9643  1-4 EEL =     16032.2342  VDWAALS    =     15752.6809
+ EELEC  =   -181968.0221  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    464234.0762
+                                                    Density    =         1.0263
+ DV/DL  =        -3.9656
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =     4000   TIME(PS) =      28.000  TEMP(K) =   298.59  PRESS =     0.0
+ Etot   =   -111030.0299  EKtot   =     28550.8203  EPtot      =   -139580.8502
+ BOND   =      1189.7431  ANGLE   =      3127.5765  DIHED      =      4878.9727
+ 1-4 NB =      1405.9643  1-4 EEL =     16032.2342  VDWAALS    =     15752.6809
+ EELEC  =   -181968.0221  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    464234.0762
+                                                    Density    =         1.0263
+ DV/DL  =        -3.9656
+ ------------------------------------------------------------------------------
+
+| MC Barostat: Decreasing size of volume moves
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139719.0912
+Energy at 0.2500 = -139720.5612
+Energy at 0.5000 = -139722.0312
+Energy at 0.7500 = -139723.5011
+Energy at 1.0000 = -139724.9711
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =     5000   TIME(PS) =      30.000  TEMP(K) =   298.65  PRESS =     0.0
+ Etot   =   -111163.1420  EKtot   =     28555.9492  EPtot      =   -139719.0912
+ BOND   =      1225.2662  ANGLE   =      3130.7193  DIHED      =      4887.0742
+ 1-4 NB =      1410.6597  1-4 EEL =     15960.7356  VDWAALS    =     15533.8429
+ EELEC  =   -181867.3892  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463651.0386
+                                                    Density    =         1.0276
+ DV/DL  =        -5.8799
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =     5000   TIME(PS) =      30.000  TEMP(K) =   298.65  PRESS =     0.0
+ Etot   =   -111163.1420  EKtot   =     28555.9492  EPtot      =   -139719.0912
+ BOND   =      1225.2662  ANGLE   =      3130.7193  DIHED      =      4887.0742
+ 1-4 NB =      1410.6597  1-4 EEL =     15960.7356  VDWAALS    =     15533.8429
+ EELEC  =   -181867.3892  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463651.0386
+                                                    Density    =         1.0276
+ DV/DL  =        -5.8799
+ ------------------------------------------------------------------------------
+
+| MC Barostat: Decreasing size of volume moves
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139642.7884
+Energy at 0.2500 = -139644.0724
+Energy at 0.5000 = -139645.3565
+Energy at 0.7500 = -139646.6405
+Energy at 1.0000 = -139647.9245
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =     6000   TIME(PS) =      32.000  TEMP(K) =   299.30  PRESS =     0.0
+ Etot   =   -111024.1731  EKtot   =     28618.6152  EPtot      =   -139642.7884
+ BOND   =      1167.0284  ANGLE   =      3063.6508  DIHED      =      4886.7538
+ 1-4 NB =      1423.6500  1-4 EEL =     16041.2534  VDWAALS    =     15416.4772
+ EELEC  =   -181641.6020  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463528.2850
+                                                    Density    =         1.0279
+ DV/DL  =        -5.1362
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =     6000   TIME(PS) =      32.000  TEMP(K) =   299.30  PRESS =     0.0
+ Etot   =   -111024.1731  EKtot   =     28618.6152  EPtot      =   -139642.7884
+ BOND   =      1167.0284  ANGLE   =      3063.6508  DIHED      =      4886.7538
+ 1-4 NB =      1423.6500  1-4 EEL =     16041.2534  VDWAALS    =     15416.4772
+ EELEC  =   -181641.6020  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463528.2850
+                                                    Density    =         1.0279
+ DV/DL  =        -5.1362
+ ------------------------------------------------------------------------------
+
+| MC Barostat: Decreasing size of volume moves
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139784.7134
+Energy at 0.2500 = -139786.1243
+Energy at 0.5000 = -139787.5352
+Energy at 0.7500 = -139788.9462
+Energy at 1.0000 = -139790.3571
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =     7000   TIME(PS) =      34.000  TEMP(K) =   297.73  PRESS =     0.0
+ Etot   =   -111316.1450  EKtot   =     28468.5684  EPtot      =   -139784.7134
+ BOND   =      1181.6159  ANGLE   =      3066.8504  DIHED      =      4856.9108
+ 1-4 NB =      1408.9885  1-4 EEL =     15987.1834  VDWAALS    =     15518.8679
+ EELEC  =   -181805.1304  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463799.1621
+                                                    Density    =         1.0273
+ DV/DL  =        -5.6437
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =     7000   TIME(PS) =      34.000  TEMP(K) =   297.73  PRESS =     0.0
+ Etot   =   -111316.1450  EKtot   =     28468.5684  EPtot      =   -139784.7134
+ BOND   =      1181.6159  ANGLE   =      3066.8504  DIHED      =      4856.9108
+ 1-4 NB =      1408.9885  1-4 EEL =     15987.1834  VDWAALS    =     15518.8679
+ EELEC  =   -181805.1304  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463799.1621
+                                                    Density    =         1.0273
+ DV/DL  =        -5.6437
+ ------------------------------------------------------------------------------
+
+| MC Barostat: Decreasing size of volume moves
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139730.9894
+Energy at 0.2500 = -139731.6537
+Energy at 0.5000 = -139732.3180
+Energy at 0.7500 = -139732.9823
+Energy at 1.0000 = -139733.6466
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =     8000   TIME(PS) =      36.000  TEMP(K) =   299.51  PRESS =     0.0
+ Etot   =   -111092.6926  EKtot   =     28638.2969  EPtot      =   -139730.9894
+ BOND   =      1201.4904  ANGLE   =      3079.1008  DIHED      =      4904.7373
+ 1-4 NB =      1406.2763  1-4 EEL =     15992.5543  VDWAALS    =     15264.8409
+ EELEC  =   -181579.9895  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    464498.4435
+                                                    Density    =         1.0257
+ DV/DL  =        -2.6571
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =     8000   TIME(PS) =      36.000  TEMP(K) =   299.51  PRESS =     0.0
+ Etot   =   -111092.6926  EKtot   =     28638.2969  EPtot      =   -139730.9894
+ BOND   =      1201.4904  ANGLE   =      3079.1008  DIHED      =      4904.7373
+ 1-4 NB =      1406.2763  1-4 EEL =     15992.5543  VDWAALS    =     15264.8409
+ EELEC  =   -181579.9895  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    464498.4435
+                                                    Density    =         1.0257
+ DV/DL  =        -2.6571
+ ------------------------------------------------------------------------------
+
+| MC Barostat: Decreasing size of volume moves
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139453.2268
+Energy at 0.2500 = -139454.2031
+Energy at 0.5000 = -139455.1795
+Energy at 0.7500 = -139456.1558
+Energy at 1.0000 = -139457.1322
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =     9000   TIME(PS) =      38.000  TEMP(K) =   296.46  PRESS =     0.0
+ Etot   =   -111106.2405  EKtot   =     28346.9863  EPtot      =   -139453.2268
+ BOND   =      1158.1118  ANGLE   =      3076.8168  DIHED      =      4921.7067
+ 1-4 NB =      1413.2245  1-4 EEL =     16012.3197  VDWAALS    =     15460.4530
+ EELEC  =   -181495.8593  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    464284.3627
+                                                    Density    =         1.0262
+ DV/DL  =        -3.9054
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =     9000   TIME(PS) =      38.000  TEMP(K) =   296.46  PRESS =     0.0
+ Etot   =   -111106.2405  EKtot   =     28346.9863  EPtot      =   -139453.2268
+ BOND   =      1158.1118  ANGLE   =      3076.8168  DIHED      =      4921.7067
+ 1-4 NB =      1413.2245  1-4 EEL =     16012.3197  VDWAALS    =     15460.4530
+ EELEC  =   -181495.8593  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    464284.3627
+                                                    Density    =         1.0262
+ DV/DL  =        -3.9054
+ ------------------------------------------------------------------------------
+
+| MC Barostat: Decreasing size of volume moves
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139575.7986
+Energy at 0.2500 = -139576.6458
+Energy at 0.5000 = -139577.4931
+Energy at 0.7500 = -139578.3403
+Energy at 1.0000 = -139579.1876
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    10000   TIME(PS) =      40.000  TEMP(K) =   298.06  PRESS =     0.0
+ Etot   =   -111075.5974  EKtot   =     28500.2012  EPtot      =   -139575.7986
+ BOND   =      1142.3262  ANGLE   =      3092.0382  DIHED      =      4869.4840
+ 1-4 NB =      1418.4000  1-4 EEL =     15966.7962  VDWAALS    =     15557.8827
+ EELEC  =   -181622.7258  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    464284.3627
+                                                    Density    =         1.0262
+ DV/DL  =        -3.3890
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    10000   TIME(PS) =      40.000  TEMP(K) =   298.06  PRESS =     0.0
+ Etot   =   -111075.5974  EKtot   =     28500.2012  EPtot      =   -139575.7986
+ BOND   =      1142.3262  ANGLE   =      3092.0382  DIHED      =      4869.4840
+ 1-4 NB =      1418.4000  1-4 EEL =     15966.7962  VDWAALS    =     15557.8827
+ EELEC  =   -181622.7258  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    464284.3627
+                                                    Density    =         1.0262
+ DV/DL  =        -3.3890
+ ------------------------------------------------------------------------------
+
+| MC Barostat: Decreasing size of volume moves
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139765.2530
+Energy at 0.2500 = -139765.7091
+Energy at 0.5000 = -139766.1653
+Energy at 0.7500 = -139766.6214
+Energy at 1.0000 = -139767.0775
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    11000   TIME(PS) =      42.000  TEMP(K) =   295.67  PRESS =     0.0
+ Etot   =   -111494.3253  EKtot   =     28270.9277  EPtot      =   -139765.2530
+ BOND   =      1151.0933  ANGLE   =      3117.9000  DIHED      =      4917.5737
+ 1-4 NB =      1412.2250  1-4 EEL =     16028.0296  VDWAALS    =     15835.5289
+ EELEC  =   -182227.6036  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463835.6421
+                                                    Density    =         1.0272
+ DV/DL  =        -1.8245
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    11000   TIME(PS) =      42.000  TEMP(K) =   295.67  PRESS =     0.0
+ Etot   =   -111494.3253  EKtot   =     28270.9277  EPtot      =   -139765.2530
+ BOND   =      1151.0933  ANGLE   =      3117.9000  DIHED      =      4917.5737
+ 1-4 NB =      1412.2250  1-4 EEL =     16028.0296  VDWAALS    =     15835.5289
+ EELEC  =   -182227.6036  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463835.6421
+                                                    Density    =         1.0272
+ DV/DL  =        -1.8245
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139837.4601
+Energy at 0.2500 = -139838.7531
+Energy at 0.5000 = -139840.0461
+Energy at 0.7500 = -139841.3391
+Energy at 1.0000 = -139842.6321
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    12000   TIME(PS) =      44.000  TEMP(K) =   295.88  PRESS =     0.0
+ Etot   =   -111546.2668  EKtot   =     28291.1934  EPtot      =   -139837.4601
+ BOND   =      1145.4594  ANGLE   =      3009.1341  DIHED      =      4893.3478
+ 1-4 NB =      1434.0333  1-4 EEL =     15998.6865  VDWAALS    =     15410.7559
+ EELEC  =   -181728.8771  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461839.7851
+                                                    Density    =         1.0316
+ DV/DL  =        -5.1720
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    12000   TIME(PS) =      44.000  TEMP(K) =   295.88  PRESS =     0.0
+ Etot   =   -111546.2668  EKtot   =     28291.1934  EPtot      =   -139837.4601
+ BOND   =      1145.4594  ANGLE   =      3009.1341  DIHED      =      4893.3478
+ 1-4 NB =      1434.0333  1-4 EEL =     15998.6865  VDWAALS    =     15410.7559
+ EELEC  =   -181728.8771  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461839.7851
+                                                    Density    =         1.0316
+ DV/DL  =        -5.1720
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -140250.1251
+Energy at 0.2500 = -140251.0164
+Energy at 0.5000 = -140251.9077
+Energy at 0.7500 = -140252.7990
+Energy at 1.0000 = -140253.6903
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    13000   TIME(PS) =      46.000  TEMP(K) =   297.30  PRESS =     0.0
+ Etot   =   -111823.3634  EKtot   =     28426.7617  EPtot      =   -140250.1251
+ BOND   =      1186.9409  ANGLE   =      3013.7911  DIHED      =      4879.8548
+ 1-4 NB =      1409.4366  1-4 EEL =     16031.5687  VDWAALS    =     15631.7312
+ EELEC  =   -182403.4485  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461541.3676
+                                                    Density    =         1.0323
+ DV/DL  =        -3.5652
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    13000   TIME(PS) =      46.000  TEMP(K) =   297.30  PRESS =     0.0
+ Etot   =   -111823.3634  EKtot   =     28426.7617  EPtot      =   -140250.1251
+ BOND   =      1186.9409  ANGLE   =      3013.7911  DIHED      =      4879.8548
+ 1-4 NB =      1409.4366  1-4 EEL =     16031.5687  VDWAALS    =     15631.7312
+ EELEC  =   -182403.4485  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461541.3676
+                                                    Density    =         1.0323
+ DV/DL  =        -3.5652
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -140179.9034
+Energy at 0.2500 = -140181.1079
+Energy at 0.5000 = -140182.3123
+Energy at 0.7500 = -140183.5168
+Energy at 1.0000 = -140184.7212
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    14000   TIME(PS) =      48.000  TEMP(K) =   297.87  PRESS =     0.0
+ Etot   =   -111698.6573  EKtot   =     28481.2461  EPtot      =   -140179.9034
+ BOND   =      1141.7803  ANGLE   =      3030.8451  DIHED      =      4886.3621
+ 1-4 NB =      1420.1999  1-4 EEL =     16022.6623  VDWAALS    =     15804.7398
+ EELEC  =   -182486.4930  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    460940.7536
+                                                    Density    =         1.0336
+ DV/DL  =        -4.8178
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    14000   TIME(PS) =      48.000  TEMP(K) =   297.87  PRESS =     0.0
+ Etot   =   -111698.6573  EKtot   =     28481.2461  EPtot      =   -140179.9034
+ BOND   =      1141.7803  ANGLE   =      3030.8451  DIHED      =      4886.3621
+ 1-4 NB =      1420.1999  1-4 EEL =     16022.6623  VDWAALS    =     15804.7398
+ EELEC  =   -182486.4930  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    460940.7536
+                                                    Density    =         1.0336
+ DV/DL  =        -4.8178
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139904.0836
+Energy at 0.2500 = -139904.7741
+Energy at 0.5000 = -139905.4647
+Energy at 0.7500 = -139906.1552
+Energy at 1.0000 = -139906.8458
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    15000   TIME(PS) =      50.000  TEMP(K) =   296.64  PRESS =     0.0
+ Etot   =   -111539.9937  EKtot   =     28364.0898  EPtot      =   -139904.0836
+ BOND   =      1231.3752  ANGLE   =      3059.6165  DIHED      =      4917.3830
+ 1-4 NB =      1422.2751  1-4 EEL =     15968.4527  VDWAALS    =     15864.5344
+ EELEC  =   -182367.7204  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461419.8915
+                                                    Density    =         1.0326
+ DV/DL  =        -2.7622
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    15000   TIME(PS) =      50.000  TEMP(K) =   296.64  PRESS =     0.0
+ Etot   =   -111539.9937  EKtot   =     28364.0898  EPtot      =   -139904.0836
+ BOND   =      1231.3752  ANGLE   =      3059.6165  DIHED      =      4917.3830
+ 1-4 NB =      1422.2751  1-4 EEL =     15968.4527  VDWAALS    =     15864.5344
+ EELEC  =   -182367.7204  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461419.8915
+                                                    Density    =         1.0326
+ DV/DL  =        -2.7622
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -140094.6914
+Energy at 0.2500 = -140095.6058
+Energy at 0.5000 = -140096.5201
+Energy at 0.7500 = -140097.4344
+Energy at 1.0000 = -140098.3487
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    16000   TIME(PS) =      52.000  TEMP(K) =   298.12  PRESS =     0.0
+ Etot   =   -111589.0996  EKtot   =     28505.5918  EPtot      =   -140094.6914
+ BOND   =      1158.6878  ANGLE   =      3075.2743  DIHED      =      4905.3675
+ 1-4 NB =      1403.3326  1-4 EEL =     16035.3244  VDWAALS    =     15756.9087
+ EELEC  =   -182429.5869  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461388.1245
+                                                    Density    =         1.0326
+ DV/DL  =        -3.6573
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    16000   TIME(PS) =      52.000  TEMP(K) =   298.12  PRESS =     0.0
+ Etot   =   -111589.0996  EKtot   =     28505.5918  EPtot      =   -140094.6914
+ BOND   =      1158.6878  ANGLE   =      3075.2743  DIHED      =      4905.3675
+ 1-4 NB =      1403.3326  1-4 EEL =     16035.3244  VDWAALS    =     15756.9087
+ EELEC  =   -182429.5869  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461388.1245
+                                                    Density    =         1.0326
+ DV/DL  =        -3.6573
+ ------------------------------------------------------------------------------
+
+| MC Barostat: Decreasing size of volume moves
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139911.0664
+Energy at 0.2500 = -139912.1300
+Energy at 0.5000 = -139913.1935
+Energy at 0.7500 = -139914.2571
+Energy at 1.0000 = -139915.3207
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    17000   TIME(PS) =      54.000  TEMP(K) =   297.54  PRESS =     0.0
+ Etot   =   -111460.6895  EKtot   =     28450.3770  EPtot      =   -139911.0664
+ BOND   =      1147.3558  ANGLE   =      3057.3865  DIHED      =      4897.5032
+ 1-4 NB =      1415.8234  1-4 EEL =     15999.7893  VDWAALS    =     15657.1987
+ EELEC  =   -182086.1231  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461388.1245
+                                                    Density    =         1.0326
+ DV/DL  =        -4.2543
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    17000   TIME(PS) =      54.000  TEMP(K) =   297.54  PRESS =     0.0
+ Etot   =   -111460.6895  EKtot   =     28450.3770  EPtot      =   -139911.0664
+ BOND   =      1147.3558  ANGLE   =      3057.3865  DIHED      =      4897.5032
+ 1-4 NB =      1415.8234  1-4 EEL =     15999.7893  VDWAALS    =     15657.1987
+ EELEC  =   -182086.1231  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461388.1245
+                                                    Density    =         1.0326
+ DV/DL  =        -4.2543
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139564.6217
+Energy at 0.2500 = -139565.3814
+Energy at 0.5000 = -139566.1411
+Energy at 0.7500 = -139566.9009
+Energy at 1.0000 = -139567.6606
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    18000   TIME(PS) =      56.000  TEMP(K) =   298.61  PRESS =     0.0
+ Etot   =   -111012.5123  EKtot   =     28552.1094  EPtot      =   -139564.6217
+ BOND   =      1149.3441  ANGLE   =      3153.3661  DIHED      =      4926.0834
+ 1-4 NB =      1411.8856  1-4 EEL =     16005.6002  VDWAALS    =     15720.9878
+ EELEC  =   -181931.8889  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461759.1374
+                                                    Density    =         1.0318
+ DV/DL  =        -3.0389
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    18000   TIME(PS) =      56.000  TEMP(K) =   298.61  PRESS =     0.0
+ Etot   =   -111012.5123  EKtot   =     28552.1094  EPtot      =   -139564.6217
+ BOND   =      1149.3441  ANGLE   =      3153.3661  DIHED      =      4926.0834
+ 1-4 NB =      1411.8856  1-4 EEL =     16005.6002  VDWAALS    =     15720.9878
+ EELEC  =   -181931.8889  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461759.1374
+                                                    Density    =         1.0318
+ DV/DL  =        -3.0389
+ ------------------------------------------------------------------------------
+
+| MC Barostat: Decreasing size of volume moves
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139913.5518
+Energy at 0.2500 = -139913.9885
+Energy at 0.5000 = -139914.4253
+Energy at 0.7500 = -139914.8620
+Energy at 1.0000 = -139915.2987
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    19000   TIME(PS) =      58.000  TEMP(K) =   299.08  PRESS =     0.0
+ Etot   =   -111316.6319  EKtot   =     28596.9199  EPtot      =   -139913.5518
+ BOND   =      1166.1713  ANGLE   =      3194.0413  DIHED      =      4861.9162
+ 1-4 NB =      1412.0173  1-4 EEL =     15891.0733  VDWAALS    =     15638.7308
+ EELEC  =   -182077.5019  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462010.0568
+                                                    Density    =         1.0313
+ DV/DL  =        -1.7470
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    19000   TIME(PS) =      58.000  TEMP(K) =   299.08  PRESS =     0.0
+ Etot   =   -111316.6319  EKtot   =     28596.9199  EPtot      =   -139913.5518
+ BOND   =      1166.1713  ANGLE   =      3194.0413  DIHED      =      4861.9162
+ 1-4 NB =      1412.0173  1-4 EEL =     15891.0733  VDWAALS    =     15638.7308
+ EELEC  =   -182077.5019  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462010.0568
+                                                    Density    =         1.0313
+ DV/DL  =        -1.7470
+ ------------------------------------------------------------------------------
+
+| MC Barostat: Decreasing size of volume moves
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139649.3905
+Energy at 0.2500 = -139649.8908
+Energy at 0.5000 = -139650.3910
+Energy at 0.7500 = -139650.8913
+Energy at 1.0000 = -139651.3915
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    20000   TIME(PS) =      60.000  TEMP(K) =   297.66  PRESS =     0.0
+ Etot   =   -111187.7616  EKtot   =     28461.6289  EPtot      =   -139649.3905
+ BOND   =      1219.2903  ANGLE   =      3040.6021  DIHED      =      4924.1087
+ 1-4 NB =      1423.3071  1-4 EEL =     16006.0156  VDWAALS    =     15804.0792
+ EELEC  =   -182066.7935  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462010.0568
+                                                    Density    =         1.0313
+ DV/DL  =        -2.0010
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    20000   TIME(PS) =      60.000  TEMP(K) =   297.66  PRESS =     0.0
+ Etot   =   -111187.7616  EKtot   =     28461.6289  EPtot      =   -139649.3905
+ BOND   =      1219.2903  ANGLE   =      3040.6021  DIHED      =      4924.1087
+ 1-4 NB =      1423.3071  1-4 EEL =     16006.0156  VDWAALS    =     15804.0792
+ EELEC  =   -182066.7935  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462010.0568
+                                                    Density    =         1.0313
+ DV/DL  =        -2.0010
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139267.6636
+Energy at 0.2500 = -139269.4464
+Energy at 0.5000 = -139271.2292
+Energy at 0.7500 = -139273.0120
+Energy at 1.0000 = -139274.7948
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    21000   TIME(PS) =      62.000  TEMP(K) =   294.47  PRESS =     0.0
+ Etot   =   -111111.1226  EKtot   =     28156.5410  EPtot      =   -139267.6636
+ BOND   =      1198.8982  ANGLE   =      3024.6823  DIHED      =      4935.4827
+ 1-4 NB =      1402.6674  1-4 EEL =     16019.3157  VDWAALS    =     15387.6315
+ EELEC  =   -181236.3414  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462890.9940
+                                                    Density    =         1.0293
+ DV/DL  =        -7.1312
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    21000   TIME(PS) =      62.000  TEMP(K) =   294.47  PRESS =     0.0
+ Etot   =   -111111.1226  EKtot   =     28156.5410  EPtot      =   -139267.6636
+ BOND   =      1198.8982  ANGLE   =      3024.6823  DIHED      =      4935.4827
+ 1-4 NB =      1402.6674  1-4 EEL =     16019.3157  VDWAALS    =     15387.6315
+ EELEC  =   -181236.3414  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462890.9940
+                                                    Density    =         1.0293
+ DV/DL  =        -7.1312
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139693.6122
+Energy at 0.2500 = -139693.9332
+Energy at 0.5000 = -139694.2542
+Energy at 0.7500 = -139694.5751
+Energy at 1.0000 = -139694.8961
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    22000   TIME(PS) =      64.000  TEMP(K) =   297.50  PRESS =     0.0
+ Etot   =   -111247.7411  EKtot   =     28445.8711  EPtot      =   -139693.6122
+ BOND   =      1206.2494  ANGLE   =      3120.9969  DIHED      =      4884.0237
+ 1-4 NB =      1400.1860  1-4 EEL =     15968.0658  VDWAALS    =     15771.0100
+ EELEC  =   -182044.1439  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462099.2821
+                                                    Density    =         1.0311
+ DV/DL  =        -1.2839
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    22000   TIME(PS) =      64.000  TEMP(K) =   297.50  PRESS =     0.0
+ Etot   =   -111247.7411  EKtot   =     28445.8711  EPtot      =   -139693.6122
+ BOND   =      1206.2494  ANGLE   =      3120.9969  DIHED      =      4884.0237
+ 1-4 NB =      1400.1860  1-4 EEL =     15968.0658  VDWAALS    =     15771.0100
+ EELEC  =   -182044.1439  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462099.2821
+                                                    Density    =         1.0311
+ DV/DL  =        -1.2839
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139941.8536
+Energy at 0.2500 = -139943.0690
+Energy at 0.5000 = -139944.2844
+Energy at 0.7500 = -139945.4997
+Energy at 1.0000 = -139946.7151
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    23000   TIME(PS) =      66.000  TEMP(K) =   296.85  PRESS =     0.0
+ Etot   =   -111557.3458  EKtot   =     28384.5078  EPtot      =   -139941.8536
+ BOND   =      1122.1122  ANGLE   =      3036.5702  DIHED      =      4883.2654
+ 1-4 NB =      1417.4254  1-4 EEL =     16017.5701  VDWAALS    =     15493.0079
+ EELEC  =   -181911.8049  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462215.9889
+                                                    Density    =         1.0308
+ DV/DL  =        -4.8614
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    23000   TIME(PS) =      66.000  TEMP(K) =   296.85  PRESS =     0.0
+ Etot   =   -111557.3458  EKtot   =     28384.5078  EPtot      =   -139941.8536
+ BOND   =      1122.1122  ANGLE   =      3036.5702  DIHED      =      4883.2654
+ 1-4 NB =      1417.4254  1-4 EEL =     16017.5701  VDWAALS    =     15493.0079
+ EELEC  =   -181911.8049  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462215.9889
+                                                    Density    =         1.0308
+ DV/DL  =        -4.8614
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139885.3554
+Energy at 0.2500 = -139885.8261
+Energy at 0.5000 = -139886.2968
+Energy at 0.7500 = -139886.7675
+Energy at 1.0000 = -139887.2382
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    24000   TIME(PS) =      68.000  TEMP(K) =   296.64  PRESS =     0.0
+ Etot   =   -111521.3476  EKtot   =     28364.0078  EPtot      =   -139885.3554
+ BOND   =      1184.7699  ANGLE   =      3074.2644  DIHED      =      4881.9770
+ 1-4 NB =      1438.3887  1-4 EEL =     16090.1201  VDWAALS    =     15565.5190
+ EELEC  =   -182120.3945  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461899.1829
+                                                    Density    =         1.0315
+ DV/DL  =        -1.8828
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    24000   TIME(PS) =      68.000  TEMP(K) =   296.64  PRESS =     0.0
+ Etot   =   -111521.3476  EKtot   =     28364.0078  EPtot      =   -139885.3554
+ BOND   =      1184.7699  ANGLE   =      3074.2644  DIHED      =      4881.9770
+ 1-4 NB =      1438.3887  1-4 EEL =     16090.1201  VDWAALS    =     15565.5190
+ EELEC  =   -182120.3945  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461899.1829
+                                                    Density    =         1.0315
+ DV/DL  =        -1.8828
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139987.8322
+Energy at 0.2500 = -139988.5193
+Energy at 0.5000 = -139989.2065
+Energy at 0.7500 = -139989.8936
+Energy at 1.0000 = -139990.5808
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    25000   TIME(PS) =      70.000  TEMP(K) =   296.03  PRESS =     0.0
+ Etot   =   -111682.0509  EKtot   =     28305.7812  EPtot      =   -139987.8322
+ BOND   =      1125.3146  ANGLE   =      3079.4950  DIHED      =      4916.4374
+ 1-4 NB =      1431.9364  1-4 EEL =     16004.0916  VDWAALS    =     15627.1972
+ EELEC  =   -182172.3044  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462338.4252
+                                                    Density    =         1.0305
+ DV/DL  =        -2.7486
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    25000   TIME(PS) =      70.000  TEMP(K) =   296.03  PRESS =     0.0
+ Etot   =   -111682.0509  EKtot   =     28305.7812  EPtot      =   -139987.8322
+ BOND   =      1125.3146  ANGLE   =      3079.4950  DIHED      =      4916.4374
+ 1-4 NB =      1431.9364  1-4 EEL =     16004.0916  VDWAALS    =     15627.1972
+ EELEC  =   -182172.3044  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462338.4252
+                                                    Density    =         1.0305
+ DV/DL  =        -2.7486
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -140319.1127
+Energy at 0.2500 = -140320.1424
+Energy at 0.5000 = -140321.1721
+Energy at 0.7500 = -140322.2018
+Energy at 1.0000 = -140323.2315
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    26000   TIME(PS) =      72.000  TEMP(K) =   296.83  PRESS =     0.0
+ Etot   =   -111936.9232  EKtot   =     28382.1895  EPtot      =   -140319.1127
+ BOND   =      1159.8520  ANGLE   =      3050.3763  DIHED      =      4933.5055
+ 1-4 NB =      1407.9603  1-4 EEL =     16055.6303  VDWAALS    =     15618.6843
+ EELEC  =   -182545.1213  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462649.9409
+                                                    Density    =         1.0298
+ DV/DL  =        -4.1188
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    26000   TIME(PS) =      72.000  TEMP(K) =   296.83  PRESS =     0.0
+ Etot   =   -111936.9232  EKtot   =     28382.1895  EPtot      =   -140319.1127
+ BOND   =      1159.8520  ANGLE   =      3050.3763  DIHED      =      4933.5055
+ 1-4 NB =      1407.9603  1-4 EEL =     16055.6303  VDWAALS    =     15618.6843
+ EELEC  =   -182545.1213  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462649.9409
+                                                    Density    =         1.0298
+ DV/DL  =        -4.1188
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139728.5219
+Energy at 0.2500 = -139729.4509
+Energy at 0.5000 = -139730.3799
+Energy at 0.7500 = -139731.3089
+Energy at 1.0000 = -139732.2379
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    27000   TIME(PS) =      74.000  TEMP(K) =   299.05  PRESS =     0.0
+ Etot   =   -111133.6781  EKtot   =     28594.8438  EPtot      =   -139728.5219
+ BOND   =      1201.0570  ANGLE   =      3051.4647  DIHED      =      4893.0003
+ 1-4 NB =      1427.4880  1-4 EEL =     15970.0746  VDWAALS    =     15805.0857
+ EELEC  =   -182076.6923  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462821.0060
+                                                    Density    =         1.0294
+ DV/DL  =        -3.7161
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    27000   TIME(PS) =      74.000  TEMP(K) =   299.05  PRESS =     0.0
+ Etot   =   -111133.6781  EKtot   =     28594.8438  EPtot      =   -139728.5219
+ BOND   =      1201.0570  ANGLE   =      3051.4647  DIHED      =      4893.0003
+ 1-4 NB =      1427.4880  1-4 EEL =     15970.0746  VDWAALS    =     15805.0857
+ EELEC  =   -182076.6923  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462821.0060
+                                                    Density    =         1.0294
+ DV/DL  =        -3.7161
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139641.8276
+Energy at 0.2500 = -139642.6823
+Energy at 0.5000 = -139643.5369
+Energy at 0.7500 = -139644.3916
+Energy at 1.0000 = -139645.2463
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    28000   TIME(PS) =      76.000  TEMP(K) =   296.60  PRESS =     0.0
+ Etot   =   -111281.4741  EKtot   =     28360.3535  EPtot      =   -139641.8276
+ BOND   =      1154.8884  ANGLE   =      3092.8028  DIHED      =      4868.6207
+ 1-4 NB =      1408.6304  1-4 EEL =     15969.3800  VDWAALS    =     15218.9181
+ EELEC  =   -181355.0682  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    464319.7349
+                                                    Density    =         1.0261
+ DV/DL  =        -3.4187
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    28000   TIME(PS) =      76.000  TEMP(K) =   296.60  PRESS =     0.0
+ Etot   =   -111281.4741  EKtot   =     28360.3535  EPtot      =   -139641.8276
+ BOND   =      1154.8884  ANGLE   =      3092.8028  DIHED      =      4868.6207
+ 1-4 NB =      1408.6304  1-4 EEL =     15969.3800  VDWAALS    =     15218.9181
+ EELEC  =   -181355.0682  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    464319.7349
+                                                    Density    =         1.0261
+ DV/DL  =        -3.4187
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139678.1646
+Energy at 0.2500 = -139679.6470
+Energy at 0.5000 = -139681.1293
+Energy at 0.7500 = -139682.6116
+Energy at 1.0000 = -139684.0940
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    29000   TIME(PS) =      78.000  TEMP(K) =   298.00  PRESS =     0.0
+ Etot   =   -111184.5240  EKtot   =     28493.6406  EPtot      =   -139678.1646
+ BOND   =      1172.8910  ANGLE   =      3032.7446  DIHED      =      4929.9571
+ 1-4 NB =      1410.9887  1-4 EEL =     15996.9301  VDWAALS    =     15613.4893
+ EELEC  =   -181835.1654  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463814.3671
+                                                    Density    =         1.0272
+ DV/DL  =        -5.9293
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    29000   TIME(PS) =      78.000  TEMP(K) =   298.00  PRESS =     0.0
+ Etot   =   -111184.5240  EKtot   =     28493.6406  EPtot      =   -139678.1646
+ BOND   =      1172.8910  ANGLE   =      3032.7446  DIHED      =      4929.9571
+ 1-4 NB =      1410.9887  1-4 EEL =     15996.9301  VDWAALS    =     15613.4893
+ EELEC  =   -181835.1654  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463814.3671
+                                                    Density    =         1.0272
+ DV/DL  =        -5.9293
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139405.1660
+Energy at 0.2500 = -139405.9745
+Energy at 0.5000 = -139406.7830
+Energy at 0.7500 = -139407.5915
+Energy at 1.0000 = -139408.4000
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    30000   TIME(PS) =      80.000  TEMP(K) =   299.05  PRESS =     0.0
+ Etot   =   -110810.8301  EKtot   =     28594.3359  EPtot      =   -139405.1660
+ BOND   =      1181.6533  ANGLE   =      3054.3303  DIHED      =      4879.7511
+ 1-4 NB =      1415.0995  1-4 EEL =     16059.2351  VDWAALS    =     15308.5993
+ EELEC  =   -181303.8348  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    464030.9307
+                                                    Density    =         1.0268
+ DV/DL  =        -3.2340
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    30000   TIME(PS) =      80.000  TEMP(K) =   299.05  PRESS =     0.0
+ Etot   =   -110810.8301  EKtot   =     28594.3359  EPtot      =   -139405.1660
+ BOND   =      1181.6533  ANGLE   =      3054.3303  DIHED      =      4879.7511
+ 1-4 NB =      1415.0995  1-4 EEL =     16059.2351  VDWAALS    =     15308.5993
+ EELEC  =   -181303.8348  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    464030.9307
+                                                    Density    =         1.0268
+ DV/DL  =        -3.2340
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139181.9756
+Energy at 0.2500 = -139183.2787
+Energy at 0.5000 = -139184.5818
+Energy at 0.7500 = -139185.8849
+Energy at 1.0000 = -139187.1880
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    31000   TIME(PS) =      82.000  TEMP(K) =   298.44  PRESS =     0.0
+ Etot   =   -110646.1455  EKtot   =     28535.8301  EPtot      =   -139181.9756
+ BOND   =      1252.1372  ANGLE   =      3096.9577  DIHED      =      4866.9334
+ 1-4 NB =      1397.6989  1-4 EEL =     15963.8094  VDWAALS    =     15653.9010
+ EELEC  =   -181413.4131  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463618.2708
+                                                    Density    =         1.0277
+ DV/DL  =        -5.2124
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    31000   TIME(PS) =      82.000  TEMP(K) =   298.44  PRESS =     0.0
+ Etot   =   -110646.1455  EKtot   =     28535.8301  EPtot      =   -139181.9756
+ BOND   =      1252.1372  ANGLE   =      3096.9577  DIHED      =      4866.9334
+ 1-4 NB =      1397.6989  1-4 EEL =     15963.8094  VDWAALS    =     15653.9010
+ EELEC  =   -181413.4131  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463618.2708
+                                                    Density    =         1.0277
+ DV/DL  =        -5.2124
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139561.7599
+Energy at 0.2500 = -139562.8011
+Energy at 0.5000 = -139563.8422
+Energy at 0.7500 = -139564.8834
+Energy at 1.0000 = -139565.9245
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    32000   TIME(PS) =      84.000  TEMP(K) =   298.79  PRESS =     0.0
+ Etot   =   -110992.3459  EKtot   =     28569.4141  EPtot      =   -139561.7599
+ BOND   =      1185.3466  ANGLE   =      3096.6108  DIHED      =      4886.3567
+ 1-4 NB =      1402.2351  1-4 EEL =     16002.7932  VDWAALS    =     15433.2309
+ EELEC  =   -181568.3333  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462934.9413
+                                                    Density    =         1.0292
+ DV/DL  =        -4.1646
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    32000   TIME(PS) =      84.000  TEMP(K) =   298.79  PRESS =     0.0
+ Etot   =   -110992.3459  EKtot   =     28569.4141  EPtot      =   -139561.7599
+ BOND   =      1185.3466  ANGLE   =      3096.6108  DIHED      =      4886.3567
+ 1-4 NB =      1402.2351  1-4 EEL =     16002.7932  VDWAALS    =     15433.2309
+ EELEC  =   -181568.3333  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462934.9413
+                                                    Density    =         1.0292
+ DV/DL  =        -4.1646
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139494.5227
+Energy at 0.2500 = -139494.8474
+Energy at 0.5000 = -139495.1721
+Energy at 0.7500 = -139495.4968
+Energy at 1.0000 = -139495.8215
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    33000   TIME(PS) =      86.000  TEMP(K) =   298.77  PRESS =     0.0
+ Etot   =   -110927.2668  EKtot   =     28567.2559  EPtot      =   -139494.5227
+ BOND   =      1217.2739  ANGLE   =      3003.1825  DIHED      =      4948.3634
+ 1-4 NB =      1442.4882  1-4 EEL =     16093.2334  VDWAALS    =     15718.4903
+ EELEC  =   -181917.5546  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463020.8281
+                                                    Density    =         1.0290
+ DV/DL  =        -1.2988
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    33000   TIME(PS) =      86.000  TEMP(K) =   298.77  PRESS =     0.0
+ Etot   =   -110927.2668  EKtot   =     28567.2559  EPtot      =   -139494.5227
+ BOND   =      1217.2739  ANGLE   =      3003.1825  DIHED      =      4948.3634
+ 1-4 NB =      1442.4882  1-4 EEL =     16093.2334  VDWAALS    =     15718.4903
+ EELEC  =   -181917.5546  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463020.8281
+                                                    Density    =         1.0290
+ DV/DL  =        -1.2988
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139497.6739
+Energy at 0.2500 = -139498.8165
+Energy at 0.5000 = -139499.9591
+Energy at 0.7500 = -139501.1017
+Energy at 1.0000 = -139502.2443
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    34000   TIME(PS) =      88.000  TEMP(K) =   299.99  PRESS =     0.0
+ Etot   =   -110813.4356  EKtot   =     28684.2383  EPtot      =   -139497.6739
+ BOND   =      1197.0827  ANGLE   =      2976.1482  DIHED      =      4930.1421
+ 1-4 NB =      1425.0799  1-4 EEL =     15993.7991  VDWAALS    =     15374.4165
+ EELEC  =   -181394.3424  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463601.3265
+                                                    Density    =         1.0277
+ DV/DL  =        -4.5704
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    34000   TIME(PS) =      88.000  TEMP(K) =   299.99  PRESS =     0.0
+ Etot   =   -110813.4356  EKtot   =     28684.2383  EPtot      =   -139497.6739
+ BOND   =      1197.0827  ANGLE   =      2976.1482  DIHED      =      4930.1421
+ 1-4 NB =      1425.0799  1-4 EEL =     15993.7991  VDWAALS    =     15374.4165
+ EELEC  =   -181394.3424  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463601.3265
+                                                    Density    =         1.0277
+ DV/DL  =        -4.5704
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139805.5861
+Energy at 0.2500 = -139806.8355
+Energy at 0.5000 = -139808.0848
+Energy at 0.7500 = -139809.3342
+Energy at 1.0000 = -139810.5835
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    35000   TIME(PS) =      90.000  TEMP(K) =   298.23  PRESS =     0.0
+ Etot   =   -111289.7248  EKtot   =     28515.8613  EPtot      =   -139805.5861
+ BOND   =      1195.4334  ANGLE   =      3002.5481  DIHED      =      4917.7528
+ 1-4 NB =      1429.2046  1-4 EEL =     16079.2386  VDWAALS    =     15613.1610
+ EELEC  =   -182042.9247  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463384.4377
+                                                    Density    =         1.0282
+ DV/DL  =        -4.9974
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    35000   TIME(PS) =      90.000  TEMP(K) =   298.23  PRESS =     0.0
+ Etot   =   -111289.7248  EKtot   =     28515.8613  EPtot      =   -139805.5861
+ BOND   =      1195.4334  ANGLE   =      3002.5481  DIHED      =      4917.7528
+ 1-4 NB =      1429.2046  1-4 EEL =     16079.2386  VDWAALS    =     15613.1610
+ EELEC  =   -182042.9247  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463384.4377
+                                                    Density    =         1.0282
+ DV/DL  =        -4.9974
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139631.5065
+Energy at 0.2500 = -139632.5422
+Energy at 0.5000 = -139633.5778
+Energy at 0.7500 = -139634.6134
+Energy at 1.0000 = -139635.6490
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    36000   TIME(PS) =      92.000  TEMP(K) =   294.66  PRESS =     0.0
+ Etot   =   -111457.2390  EKtot   =     28174.2676  EPtot      =   -139631.5065
+ BOND   =      1221.4970  ANGLE   =      3104.2395  DIHED      =      4922.8467
+ 1-4 NB =      1408.9420  1-4 EEL =     16005.0436  VDWAALS    =     15222.6842
+ EELEC  =   -181516.7596  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463439.7478
+                                                    Density    =         1.0281
+ DV/DL  =        -4.1424
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    36000   TIME(PS) =      92.000  TEMP(K) =   294.66  PRESS =     0.0
+ Etot   =   -111457.2390  EKtot   =     28174.2676  EPtot      =   -139631.5065
+ BOND   =      1221.4970  ANGLE   =      3104.2395  DIHED      =      4922.8467
+ 1-4 NB =      1408.9420  1-4 EEL =     16005.0436  VDWAALS    =     15222.6842
+ EELEC  =   -181516.7596  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463439.7478
+                                                    Density    =         1.0281
+ DV/DL  =        -4.1424
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139719.0641
+Energy at 0.2500 = -139719.8847
+Energy at 0.5000 = -139720.7053
+Energy at 0.7500 = -139721.5259
+Energy at 1.0000 = -139722.3465
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    37000   TIME(PS) =      94.000  TEMP(K) =   297.17  PRESS =     0.0
+ Etot   =   -111304.6969  EKtot   =     28414.3672  EPtot      =   -139719.0641
+ BOND   =      1142.0813  ANGLE   =      3159.3677  DIHED      =      4941.2620
+ 1-4 NB =      1414.7282  1-4 EEL =     16001.4489  VDWAALS    =     15468.8356
+ EELEC  =   -181846.7878  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463325.8741
+                                                    Density    =         1.0283
+ DV/DL  =        -3.2824
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    37000   TIME(PS) =      94.000  TEMP(K) =   297.17  PRESS =     0.0
+ Etot   =   -111304.6969  EKtot   =     28414.3672  EPtot      =   -139719.0641
+ BOND   =      1142.0813  ANGLE   =      3159.3677  DIHED      =      4941.2620
+ 1-4 NB =      1414.7282  1-4 EEL =     16001.4489  VDWAALS    =     15468.8356
+ EELEC  =   -181846.7878  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463325.8741
+                                                    Density    =         1.0283
+ DV/DL  =        -3.2824
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139556.3336
+Energy at 0.2500 = -139556.8027
+Energy at 0.5000 = -139557.2717
+Energy at 0.7500 = -139557.7407
+Energy at 1.0000 = -139558.2098
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    38000   TIME(PS) =      96.000  TEMP(K) =   297.04  PRESS =     0.0
+ Etot   =   -111153.7125  EKtot   =     28402.6211  EPtot      =   -139556.3336
+ BOND   =      1185.7608  ANGLE   =      2997.8392  DIHED      =      4888.2378
+ 1-4 NB =      1397.3075  1-4 EEL =     15979.4781  VDWAALS    =     15505.2004
+ EELEC  =   -181510.1574  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463834.4047
+                                                    Density    =         1.0272
+ DV/DL  =        -1.8761
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    38000   TIME(PS) =      96.000  TEMP(K) =   297.04  PRESS =     0.0
+ Etot   =   -111153.7125  EKtot   =     28402.6211  EPtot      =   -139556.3336
+ BOND   =      1185.7608  ANGLE   =      2997.8392  DIHED      =      4888.2378
+ 1-4 NB =      1397.3075  1-4 EEL =     15979.4781  VDWAALS    =     15505.2004
+ EELEC  =   -181510.1574  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463834.4047
+                                                    Density    =         1.0272
+ DV/DL  =        -1.8761
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139373.3049
+Energy at 0.2500 = -139373.7006
+Energy at 0.5000 = -139374.0963
+Energy at 0.7500 = -139374.4919
+Energy at 1.0000 = -139374.8876
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    39000   TIME(PS) =      98.000  TEMP(K) =   298.37  PRESS =     0.0
+ Etot   =   -110844.2541  EKtot   =     28529.0508  EPtot      =   -139373.3049
+ BOND   =      1200.3742  ANGLE   =      3051.2139  DIHED      =      4898.6637
+ 1-4 NB =      1446.9299  1-4 EEL =     16015.7170  VDWAALS    =     15719.0565
+ EELEC  =   -181705.2600  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463082.4388
+                                                    Density    =         1.0289
+ DV/DL  =        -1.5827
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    39000   TIME(PS) =      98.000  TEMP(K) =   298.37  PRESS =     0.0
+ Etot   =   -110844.2541  EKtot   =     28529.0508  EPtot      =   -139373.3049
+ BOND   =      1200.3742  ANGLE   =      3051.2139  DIHED      =      4898.6637
+ 1-4 NB =      1446.9299  1-4 EEL =     16015.7170  VDWAALS    =     15719.0565
+ EELEC  =   -181705.2600  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463082.4388
+                                                    Density    =         1.0289
+ DV/DL  =        -1.5827
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139539.2302
+Energy at 0.2500 = -139539.9687
+Energy at 0.5000 = -139540.7073
+Energy at 0.7500 = -139541.4458
+Energy at 1.0000 = -139542.1843
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    40000   TIME(PS) =     100.000  TEMP(K) =   297.66  PRESS =     0.0
+ Etot   =   -111077.2185  EKtot   =     28462.0117  EPtot      =   -139539.2302
+ BOND   =      1134.3659  ANGLE   =      3138.6913  DIHED      =      4907.5292
+ 1-4 NB =      1415.6719  1-4 EEL =     16045.8383  VDWAALS    =     15818.4922
+ EELEC  =   -181999.8190  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462308.0485
+                                                    Density    =         1.0306
+ DV/DL  =        -2.9540
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    40000   TIME(PS) =     100.000  TEMP(K) =   297.66  PRESS =     0.0
+ Etot   =   -111077.2185  EKtot   =     28462.0117  EPtot      =   -139539.2302
+ BOND   =      1134.3659  ANGLE   =      3138.6913  DIHED      =      4907.5292
+ 1-4 NB =      1415.6719  1-4 EEL =     16045.8383  VDWAALS    =     15818.4922
+ EELEC  =   -181999.8190  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462308.0485
+                                                    Density    =         1.0306
+ DV/DL  =        -2.9540
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139618.4048
+Energy at 0.2500 = -139619.2606
+Energy at 0.5000 = -139620.1165
+Energy at 0.7500 = -139620.9723
+Energy at 1.0000 = -139621.8281
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    41000   TIME(PS) =     102.000  TEMP(K) =   299.82  PRESS =     0.0
+ Etot   =   -110950.7368  EKtot   =     28667.6680  EPtot      =   -139618.4048
+ BOND   =      1147.6138  ANGLE   =      3037.2620  DIHED      =      4960.5691
+ 1-4 NB =      1427.9037  1-4 EEL =     16013.5544  VDWAALS    =     15885.6969
+ EELEC  =   -182091.0046  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462637.0592
+                                                    Density    =         1.0299
+ DV/DL  =        -3.4234
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    41000   TIME(PS) =     102.000  TEMP(K) =   299.82  PRESS =     0.0
+ Etot   =   -110950.7368  EKtot   =     28667.6680  EPtot      =   -139618.4048
+ BOND   =      1147.6138  ANGLE   =      3037.2620  DIHED      =      4960.5691
+ 1-4 NB =      1427.9037  1-4 EEL =     16013.5544  VDWAALS    =     15885.6969
+ EELEC  =   -182091.0046  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462637.0592
+                                                    Density    =         1.0299
+ DV/DL  =        -3.4234
+ ------------------------------------------------------------------------------
+
+| MC Barostat: Decreasing size of volume moves
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139381.2725
+Energy at 0.2500 = -139382.0701
+Energy at 0.5000 = -139382.8678
+Energy at 0.7500 = -139383.6654
+Energy at 1.0000 = -139384.4630
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    42000   TIME(PS) =     104.000  TEMP(K) =   297.64  PRESS =     0.0
+ Etot   =   -110921.9132  EKtot   =     28459.3594  EPtot      =   -139381.2725
+ BOND   =      1182.7304  ANGLE   =      3145.9778  DIHED      =      4894.0414
+ 1-4 NB =      1406.0764  1-4 EEL =     15956.6022  VDWAALS    =     15452.7728
+ EELEC  =   -181419.4736  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462030.7788
+                                                    Density    =         1.0312
+ DV/DL  =        -3.1904
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    42000   TIME(PS) =     104.000  TEMP(K) =   297.64  PRESS =     0.0
+ Etot   =   -110921.9132  EKtot   =     28459.3594  EPtot      =   -139381.2725
+ BOND   =      1182.7304  ANGLE   =      3145.9778  DIHED      =      4894.0414
+ 1-4 NB =      1406.0764  1-4 EEL =     15956.6022  VDWAALS    =     15452.7728
+ EELEC  =   -181419.4736  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462030.7788
+                                                    Density    =         1.0312
+ DV/DL  =        -3.1904
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139435.0027
+Energy at 0.2500 = -139435.6899
+Energy at 0.5000 = -139436.3771
+Energy at 0.7500 = -139437.0643
+Energy at 1.0000 = -139437.7515
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    43000   TIME(PS) =     106.000  TEMP(K) =   295.66  PRESS =     0.0
+ Etot   =   -111165.0496  EKtot   =     28269.9531  EPtot      =   -139435.0027
+ BOND   =      1234.4283  ANGLE   =      3077.1126  DIHED      =      4926.9900
+ 1-4 NB =      1395.7244  1-4 EEL =     15973.6572  VDWAALS    =     15494.1985
+ EELEC  =   -181537.1137  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462836.9032
+                                                    Density    =         1.0294
+ DV/DL  =        -2.7488
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    43000   TIME(PS) =     106.000  TEMP(K) =   295.66  PRESS =     0.0
+ Etot   =   -111165.0496  EKtot   =     28269.9531  EPtot      =   -139435.0027
+ BOND   =      1234.4283  ANGLE   =      3077.1126  DIHED      =      4926.9900
+ 1-4 NB =      1395.7244  1-4 EEL =     15973.6572  VDWAALS    =     15494.1985
+ EELEC  =   -181537.1137  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462836.9032
+                                                    Density    =         1.0294
+ DV/DL  =        -2.7488
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139528.3020
+Energy at 0.2500 = -139529.1467
+Energy at 0.5000 = -139529.9913
+Energy at 0.7500 = -139530.8359
+Energy at 1.0000 = -139531.6805
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    44000   TIME(PS) =     108.000  TEMP(K) =   297.69  PRESS =     0.0
+ Etot   =   -111063.9290  EKtot   =     28464.3730  EPtot      =   -139528.3020
+ BOND   =      1155.1609  ANGLE   =      3025.8651  DIHED      =      4891.0101
+ 1-4 NB =      1411.3861  1-4 EEL =     15996.7570  VDWAALS    =     15575.7648
+ EELEC  =   -181584.2460  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463135.8657
+                                                    Density    =         1.0287
+ DV/DL  =        -3.3784
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    44000   TIME(PS) =     108.000  TEMP(K) =   297.69  PRESS =     0.0
+ Etot   =   -111063.9290  EKtot   =     28464.3730  EPtot      =   -139528.3020
+ BOND   =      1155.1609  ANGLE   =      3025.8651  DIHED      =      4891.0101
+ 1-4 NB =      1411.3861  1-4 EEL =     15996.7570  VDWAALS    =     15575.7648
+ EELEC  =   -181584.2460  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    463135.8657
+                                                    Density    =         1.0287
+ DV/DL  =        -3.3784
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139671.5436
+Energy at 0.2500 = -139672.1186
+Energy at 0.5000 = -139672.6936
+Energy at 0.7500 = -139673.2686
+Energy at 1.0000 = -139673.8435
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    45000   TIME(PS) =     110.000  TEMP(K) =   298.99  PRESS =     0.0
+ Etot   =   -111082.3932  EKtot   =     28589.1504  EPtot      =   -139671.5436
+ BOND   =      1210.0577  ANGLE   =      3076.7912  DIHED      =      4920.0734
+ 1-4 NB =      1411.8554  1-4 EEL =     15999.1445  VDWAALS    =     15583.5354
+ EELEC  =   -181873.0012  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462942.8402
+                                                    Density    =         1.0292
+ DV/DL  =        -2.2999
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    45000   TIME(PS) =     110.000  TEMP(K) =   298.99  PRESS =     0.0
+ Etot   =   -111082.3932  EKtot   =     28589.1504  EPtot      =   -139671.5436
+ BOND   =      1210.0577  ANGLE   =      3076.7912  DIHED      =      4920.0734
+ 1-4 NB =      1411.8554  1-4 EEL =     15999.1445  VDWAALS    =     15583.5354
+ EELEC  =   -181873.0012  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462942.8402
+                                                    Density    =         1.0292
+ DV/DL  =        -2.2999
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139658.0098
+Energy at 0.2500 = -139659.0112
+Energy at 0.5000 = -139660.0127
+Energy at 0.7500 = -139661.0141
+Energy at 1.0000 = -139662.0156
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    46000   TIME(PS) =     112.000  TEMP(K) =   299.40  PRESS =     0.0
+ Etot   =   -111030.3145  EKtot   =     28627.6953  EPtot      =   -139658.0098
+ BOND   =      1161.8180  ANGLE   =      3050.8903  DIHED      =      4894.0779
+ 1-4 NB =      1418.6490  1-4 EEL =     16056.1058  VDWAALS    =     15533.4821
+ EELEC  =   -181773.0328  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462126.8952
+                                                    Density    =         1.0310
+ DV/DL  =        -4.0058
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    46000   TIME(PS) =     112.000  TEMP(K) =   299.40  PRESS =     0.0
+ Etot   =   -111030.3145  EKtot   =     28627.6953  EPtot      =   -139658.0098
+ BOND   =      1161.8180  ANGLE   =      3050.8903  DIHED      =      4894.0779
+ 1-4 NB =      1418.6490  1-4 EEL =     16056.1058  VDWAALS    =     15533.4821
+ EELEC  =   -181773.0328  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462126.8952
+                                                    Density    =         1.0310
+ DV/DL  =        -4.0058
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139970.5512
+Energy at 0.2500 = -139971.1401
+Energy at 0.5000 = -139971.7290
+Energy at 0.7500 = -139972.3178
+Energy at 1.0000 = -139972.9067
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    47000   TIME(PS) =     114.000  TEMP(K) =   299.23  PRESS =     0.0
+ Etot   =   -111358.7153  EKtot   =     28611.8359  EPtot      =   -139970.5512
+ BOND   =      1209.2645  ANGLE   =      3053.3607  DIHED      =      4920.0262
+ 1-4 NB =      1399.2483  1-4 EEL =     16052.8167  VDWAALS    =     15906.2869
+ EELEC  =   -182511.5545  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462286.6795
+                                                    Density    =         1.0306
+ DV/DL  =        -2.3555
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    47000   TIME(PS) =     114.000  TEMP(K) =   299.23  PRESS =     0.0
+ Etot   =   -111358.7153  EKtot   =     28611.8359  EPtot      =   -139970.5512
+ BOND   =      1209.2645  ANGLE   =      3053.3607  DIHED      =      4920.0262
+ 1-4 NB =      1399.2483  1-4 EEL =     16052.8167  VDWAALS    =     15906.2869
+ EELEC  =   -182511.5545  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462286.6795
+                                                    Density    =         1.0306
+ DV/DL  =        -2.3555
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139775.3727
+Energy at 0.2500 = -139776.0222
+Energy at 0.5000 = -139776.6717
+Energy at 0.7500 = -139777.3212
+Energy at 1.0000 = -139777.9708
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    48000   TIME(PS) =     116.000  TEMP(K) =   299.41  PRESS =     0.0
+ Etot   =   -111146.6598  EKtot   =     28628.7129  EPtot      =   -139775.3727
+ BOND   =      1161.9058  ANGLE   =      3135.9278  DIHED      =      4935.9305
+ 1-4 NB =      1390.7623  1-4 EEL =     16042.4734  VDWAALS    =     15664.3725
+ EELEC  =   -182106.7449  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462105.3986
+                                                    Density    =         1.0310
+ DV/DL  =        -2.5981
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    48000   TIME(PS) =     116.000  TEMP(K) =   299.41  PRESS =     0.0
+ Etot   =   -111146.6598  EKtot   =     28628.7129  EPtot      =   -139775.3727
+ BOND   =      1161.9058  ANGLE   =      3135.9278  DIHED      =      4935.9305
+ 1-4 NB =      1390.7623  1-4 EEL =     16042.4734  VDWAALS    =     15664.3725
+ EELEC  =   -182106.7449  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462105.3986
+                                                    Density    =         1.0310
+ DV/DL  =        -2.5981
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139858.5104
+Energy at 0.2500 = -139859.5774
+Energy at 0.5000 = -139860.6443
+Energy at 0.7500 = -139861.7113
+Energy at 1.0000 = -139862.7783
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    49000   TIME(PS) =     118.000  TEMP(K) =   297.06  PRESS =     0.0
+ Etot   =   -111453.9147  EKtot   =     28404.5957  EPtot      =   -139858.5104
+ BOND   =      1206.5279  ANGLE   =      3096.5358  DIHED      =      4939.6690
+ 1-4 NB =      1418.0477  1-4 EEL =     16047.7271  VDWAALS    =     15703.3080
+ EELEC  =   -182270.3259  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461721.4251
+                                                    Density    =         1.0319
+ DV/DL  =        -4.2679
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    49000   TIME(PS) =     118.000  TEMP(K) =   297.06  PRESS =     0.0
+ Etot   =   -111453.9166  EKtot   =     28404.5938  EPtot      =   -139858.5104
+ BOND   =      1206.5279  ANGLE   =      3096.5358  DIHED      =      4939.6690
+ 1-4 NB =      1418.0477  1-4 EEL =     16047.7271  VDWAALS    =     15703.3080
+ EELEC  =   -182270.3259  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461721.4251
+                                                    Density    =         1.0319
+ DV/DL  =        -4.2679
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0000 = -139746.3302
+Energy at 0.2500 = -139747.2001
+Energy at 0.5000 = -139748.0701
+Energy at 0.7500 = -139748.9400
+Energy at 1.0000 = -139749.8099
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =    50000   TIME(PS) =     120.000  TEMP(K) =   300.80  PRESS =     0.0
+ Etot   =   -110984.6700  EKtot   =     28761.6602  EPtot      =   -139746.3302
+ BOND   =      1176.8302  ANGLE   =      3053.7316  DIHED      =      4917.4775
+ 1-4 NB =      1403.3857  1-4 EEL =     16001.3848  VDWAALS    =     15661.6626
+ EELEC  =   -181960.8025  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461661.9053
+                                                    Density    =         1.0320
+ DV/DL  =        -3.4798
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =    50000   TIME(PS) =     120.000  TEMP(K) =   300.80  PRESS =     0.0
+ Etot   =   -110984.6700  EKtot   =     28761.6602  EPtot      =   -139746.3302
+ BOND   =      1176.8302  ANGLE   =      3053.7316  DIHED      =      4917.4775
+ 1-4 NB =      1403.3857  1-4 EEL =     16001.3848  VDWAALS    =     15661.6626
+ EELEC  =   -181960.8025  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    461661.9053
+                                                    Density    =         1.0320
+ DV/DL  =        -3.4798
+ ------------------------------------------------------------------------------
+
+|===============================================================================
+
+| TI region  1
+
+
+      A V E R A G E S   O V E R   50000 S T E P S
+
+
+ NSTEP =    50000   TIME(PS) =     120.000  TEMP(K) =   296.55  PRESS =     0.0
+ Etot   =   -111641.4118  EKtot   =     28355.4595  EPtot      =   -139996.8712
+ BOND   =      1188.0331  ANGLE   =      3065.4333  DIHED      =      4896.4915
+ 1-4 NB =      1411.1520  1-4 EEL =     15999.9602  VDWAALS    =     15743.3483
+ EELEC  =   -182301.2897  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462927.6326
+                                                    Density    =         1.0292
+ DV/DL  =        -3.6440
+ ------------------------------------------------------------------------------
+
+
+      R M S  F L U C T U A T I O N S
+
+
+ NSTEP =    50000   TIME(PS) =     120.000  TEMP(K) =    10.30  PRESS =     0.0
+ Etot   =      3072.3809  EKtot   =       984.5252  EPtot      =      2108.2017
+ BOND   =        48.7999  ANGLE   =        97.6036  DIHED      =        34.7899
+ 1-4 NB =        16.1759  1-4 EEL =        41.7412  VDWAALS    =       865.8441
+ EELEC  =      2808.0100  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =      1094.6785
+                                                    Density    =         0.0024
+ DV/DL  =         1.2791
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+      A V E R A G E S   O V E R   50000 S T E P S
+
+
+ NSTEP =    50000   TIME(PS) =     120.000  TEMP(K) =   296.55  PRESS =     0.0
+ Etot   =   -111641.4118  EKtot   =     28355.4595  EPtot      =   -139996.8712
+ BOND   =      1188.0331  ANGLE   =      3065.4333  DIHED      =      4896.4915
+ 1-4 NB =      1411.1520  1-4 EEL =     15999.9602  VDWAALS    =     15743.3483
+ EELEC  =   -182301.2897  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =    462927.6326
+                                                    Density    =         1.0292
+ DV/DL  =        -3.6440
+ ------------------------------------------------------------------------------
+
+
+      R M S  F L U C T U A T I O N S
+
+
+ NSTEP =    50000   TIME(PS) =     120.000  TEMP(K) =    10.30  PRESS =     0.0
+ Etot   =      3072.3809  EKtot   =       984.5252  EPtot      =      2108.2017
+ BOND   =        48.7999  ANGLE   =        97.6036  DIHED      =        34.7899
+ 1-4 NB =        16.1759  1-4 EEL =        41.7412  VDWAALS    =       865.8441
+ EELEC  =      2808.0100  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =      1094.6785
+                                                    Density    =         0.0024
+ DV/DL  =         1.2791
+ ------------------------------------------------------------------------------
+
+
+      DV/DL, AVERAGES OVER   50000 STEPS
+
+
+ NSTEP =    50000   TIME(PS) =     120.000  TEMP(K) =    10.30  PRESS =     0.0
+ Etot   =         0.0000  EKtot   =         0.0000  EPtot      =        -3.6075
+ BOND   =         0.0000  ANGLE   =         0.0000  DIHED      =         0.0000
+ 1-4 NB =         0.0000  1-4 EEL =         0.0000  VDWAALS    =         0.0000
+ EELEC  =         1.4899  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ EKCMT  =         0.0000  VIRIAL  =         0.0000  VOLUME     =         0.0000
+                                                    Density    =         0.0000
+ DV/DL  =        -3.6075
+ ------------------------------------------------------------------------------
+
+--------------------------------------------------------------------------------
+   5.  TIMINGS
+--------------------------------------------------------------------------------

@@ -35,7 +35,9 @@ describe("stepPoints", () => {
   it("lists the steps of every estimator that has a result, in the unit asked for", () => {
     const points = stepPoints(analysis, "kJ/mol");
     expect(points.map((p) => p.estimator)).toEqual(["TI", "TI", "TI", "TI", "MBAR"]);
-    expect(points[1]).toEqual({ estimator: "TI", from: 1, fromLambda: "(0.5, 0)", toLambda: "(1, 0)", deltaG: 2 * KT, error: 0.1 * KT });
+    expect(points[1]).toEqual({ estimator: "TI", from: 1, to: 2, fromLambda: "(0.5, 0)", toLambda: "(1, 0)", deltaG: 2 * KT, error: 0.1 * KT });
+    // MBAR has the two end states only: its one step spans all states of the leg.
+    expect([points[4].from, points[4].to]).toEqual([0, 4]);
     expect(stepTable(points, "kJ/mol").rows[4]).toEqual(["MBAR", "(0, 0)", "(1, 1)", 5.5 * KT, 0.3 * KT]);
   });
 });

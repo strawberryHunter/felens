@@ -1,20 +1,25 @@
 /**
- * Compares FELens with alchemlyb, value by value, on the GROMACS data sets of alchemtest.
+ * Compares FELens with alchemlyb, value by value, on the GROMACS and AMBER data sets of alchemtest.
  *
  *   1. python scripts/reference/alchemlyb_ref.py validation/reference     (needs alchemlyb, alchemtest)
  *   2. npm run compare-alchemlyb -- validation/reference [--write validation/alchemlyb-gromacs.md]
+ * and for AMBER
+ *   1. python scripts/reference/alchemlyb_ref.py validation/reference-amber amber
+ *   2. npm run compare-alchemlyb -- validation/reference-amber [--write validation/alchemlyb-amber.md]
  *
  * Step 1 writes the input files and what alchemlyb reads and computes from them. This script
- * reads the same input files with the FELens reader and compares, all in kT:
+ * reads the same input files with the FELens readers and compares, all in kT:
  *   - every number of the dH/dλ and u_nk tables, the times (ps) and the λ values of the rows;
  *   - the free energy matrices of TI, BAR and MBAR, their errors and the MBAR overlap matrix;
  *   - the rows kept by the decorrelation, without and with removal of the burn-in;
  *   - the estimators on the kept rows;
- *   - the forward and backward convergence in tenths.
+ *   - the forward and backward convergence in tenths;
+ *   - that a file alchemlyb refuses is refused by FELens too.
  * It exits with code 1 when a difference is above the limits below.
  */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseAmberOut } from "../src/lib/amber";
 import { barEstimate } from "../src/lib/bar";
 import { forwardBackward, type EstimatorName } from "../src/lib/convergence";
 import { toReducedPotentials, toTiGroups } from "../src/lib/dataset";
@@ -45,6 +50,8 @@ interface KeptRef {
   error?: string;
 }
 interface TableRef {
+  /** Set when alchemlyb finds no such table in the file (AMBER: no dV/dλ values, or no MBAR energies). */
+  absent?: boolean;
   shape: [number, number];
   columns: (string | number[])[];
   index_names: string[];
@@ -57,6 +64,8 @@ interface TableRef {
 interface FileRef {
   input: string;
   source: string;
+  /** Set when alchemlyb refuses the whole file. */
+  error?: string;
   temperature: number;
   temperature_given: boolean;
   dhdl: TableRef;
@@ -82,6 +91,7 @@ interface ConvergenceRef {
 interface LegRef {
   set: string;
   leg: string;
+  engine?: "gromacs" | "amber";
   files: FileRef[];
   estimators: Partial<Record<EstimatorName, EstimatorRef>>;
   estimators_decorrelated?: Partial<Record<EstimatorName, EstimatorRef>>;
@@ -150,6 +160,7 @@ const failures: string[] = [];
 const notes: string[] = [];
 const readRows: string[] = [];
 const thinRows: string[] = [];
+const refusedRows: string[] = [];
 const readTotal = new Tally();
 let filesTotal = 0;
 let keptCompared = 0;
@@ -160,28 +171,59 @@ for (const legFile of legFiles) {
   const label = `${leg.set} / ${leg.leg}`;
   console.error(`comparing ${label} ...`);
   const tally = new Tally();
-  const windows: AlchemData[] = [];
+  // The table of every file per kind; AMBER files hold dV/dλ and the MBAR energies in tables of their own.
+  const tables: Record<"dhdl" | "unk", AlchemData | null>[] = [];
   let readProblem = false;
   for (const [i, file] of leg.files.entries()) {
     const text = readFileSync(join(refDir, file.input), "utf8");
-    let w: AlchemData;
+    let found: Record<"dhdl" | "unk", AlchemData | null>;
     try {
-      w = parseGmxDhdl(text, file.temperature_given ? { temperature: file.temperature } : {});
+      if (leg.engine === "amber") {
+        const out = parseAmberOut(text);
+        found = { dhdl: out.gradients, unk: out.potentials };
+      } else {
+        const w = parseGmxDhdl(text, file.temperature_given ? { temperature: file.temperature } : {});
+        found = { dhdl: w, unk: w };
+      }
     } catch (error) {
-      failures.push(`${label} file ${i}: FELens could not read it: ${error instanceof Error ? error.message : String(error)}`);
+      const why = error instanceof Error ? error.message : String(error);
+      tables.push({ dhdl: null, unk: null });
+      if (file.error) refusedRows.push(`| ${label} | ${file.source} | ${file.error} | ${why} |`);
+      else {
+        failures.push(`${label} file ${i}: FELens could not read it: ${why}`);
+        readProblem = true;
+      }
+      continue;
+    }
+    tables.push(found);
+    if (file.error) {
+      failures.push(`${label} file ${i}: alchemlyb refuses it (${file.error}) but FELens read it`);
       readProblem = true;
       continue;
     }
-    windows.push(w);
-    if (w.temperature !== file.temperature) failures.push(`${label} file ${i}: temperature ${w.temperature} K, reference ${file.temperature} K`);
+    const first = found.dhdl ?? found.unk;
+    if (first && first.temperature !== file.temperature) failures.push(`${label} file ${i}: temperature ${first.temperature} K, reference ${file.temperature} K`);
     for (const kind of ["dhdl", "unk"] as const) {
       const ref = file[kind];
-      const ours = kind === "dhdl" ? w.dhdl : w.uNk;
+      const w = found[kind];
+      if (ref.absent) {
+        if (w !== null) {
+          failures.push(`${label} file ${i} ${kind}: FELens found ${w.time.length} rows where alchemlyb finds none`);
+          readProblem = true;
+        }
+        continue;
+      }
       if (ref.error) {
         failures.push(`${label} file ${i} ${kind}: alchemlyb raised ${ref.error}`);
         readProblem = true;
         continue;
       }
+      if (w === null) {
+        failures.push(`${label} file ${i} ${kind}: FELens found no rows, reference ${ref.shape.join(" x ")}`);
+        readProblem = true;
+        continue;
+      }
+      const ours = kind === "dhdl" ? w.dhdl : w.uNk;
       const [rows, cols] = ref.shape;
       if (ours.length !== cols || w.time.length !== rows) {
         failures.push(`${label} file ${i} ${kind}: shape ${w.time.length} x ${ours.length}, reference ${rows} x ${cols}`);
@@ -212,6 +254,10 @@ for (const legFile of legFiles) {
       }
     }
   }
+  // The files every estimator uses. GROMACS: all files. AMBER: all files for TI, and for BAR
+  // and MBAR the files that have MBAR energies, as in the reference.
+  const present = (kind: "dhdl" | "unk"): AlchemData[] => tables.map((t) => t[kind]).filter((w): w is AlchemData => w !== null);
+  const windows: Record<"dhdl" | "unk", AlchemData[]> = { dhdl: present("dhdl"), unk: present("unk") };
   filesTotal += leg.files.length;
   readTotal.merge(tally);
   if (tally.maxRel > READ_LIMIT) failures.push(`${label}: a value read differs by ${fmt(tally.maxRel)} (relative), limit ${READ_LIMIT}`);
@@ -258,9 +304,9 @@ for (const legFile of legFiles) {
   if (readProblem) {
     for (const name of ESTIMATORS) cells[name] = "not run";
   } else {
-    cells.TI = compareEstimator("TI", "", leg.estimators.TI, () => tiEstimate(toTiGroups(windows)));
-    cells.BAR = compareEstimator("BAR", "", leg.estimators.BAR, () => barEstimate(toReducedPotentials(windows)));
-    cells.MBAR = compareEstimator("MBAR", "", leg.estimators.MBAR, () => mbarEstimate(toReducedPotentials(windows)));
+    cells.TI = compareEstimator("TI", "", leg.estimators.TI, () => tiEstimate(toTiGroups(windows.dhdl)));
+    cells.BAR = compareEstimator("BAR", "", leg.estimators.BAR, () => barEstimate(toReducedPotentials(windows.unk)));
+    cells.MBAR = compareEstimator("MBAR", "", leg.estimators.MBAR, () => mbarEstimate(toReducedPotentials(windows.unk)));
   }
   readRows.push(`| ${label} | ${leg.files.length} | ${tally.count} | ${tally.count - tally.identical} | ${cells.TI} | ${cells.BAR} | ${cells.MBAR} |`);
   if (readProblem) continue;
@@ -272,14 +318,15 @@ for (const legFile of legFiles) {
   for (const [i, file] of leg.files.entries()) {
     for (const kind of ["dhdl", "unk"] as const) {
       const lib = kind === "dhdl" ? "dhdl" : "uNk";
+      const table = tables[i][kind];
       for (const removeBurnin of [false, true]) {
-        const ref = removeBurnin ? file[kind].decorrelated_burnin : file[kind].decorrelated;
+        const ref = file.error || !table ? undefined : removeBurnin ? file[kind].decorrelated_burnin : file[kind].decorrelated;
         if (!ref) continue;
         const counter = removeBurnin ? kept.burnin : kept[kind];
         let oursTimes: number[] | null = null;
         let oursError = "";
         try {
-          const result = decorrelate(windows[i], lib, { removeBurnin });
+          const result = decorrelate(table!, lib, { removeBurnin });
           oursTimes = Array.from(result.data.time);
           if (!removeBurnin) thinned[kind].push(result.data);
         } catch (error) {
@@ -308,7 +355,7 @@ for (const legFile of legFiles) {
   }
   const thinCells: Record<string, string> = {};
   const refThin = leg.estimators_decorrelated ?? {};
-  if (thinProblem || thinned.dhdl.length !== windows.length || thinned.unk.length !== windows.length) {
+  if (thinProblem || thinned.dhdl.length !== windows.dhdl.length || thinned.unk.length !== windows.unk.length) {
     for (const name of ESTIMATORS) thinCells[name] = "not run";
   } else {
     thinCells.TI = compareEstimator("TI", " on kept rows", refThin.TI, () => tiEstimate(toTiGroups(thinned.dhdl)));
@@ -326,7 +373,7 @@ for (const legFile of legFiles) {
     }
     let ours: ReturnType<typeof forwardBackward>;
     try {
-      ours = forwardBackward(windows, name);
+      ours = forwardBackward(name === "TI" ? windows.dhdl : windows.unk, name);
     } catch (error) {
       if (ref.error) convCells.push("both refuse");
       else {
@@ -366,6 +413,14 @@ lines.push("|---|---|---|---|---|---|---|");
 lines.push(...readRows);
 lines.push("");
 lines.push(`Total: ${filesTotal} files, ${readTotal.count} values read and compared, ${readTotal.count - readTotal.identical} not bit-identical, largest relative difference ${fmt(readTotal.maxRel)}.`);
+if (refusedRows.length > 0) {
+  lines.push("");
+  lines.push(`Files that alchemlyb refuses and FELens refuses too (${refusedRows.length}), with the reason each gives:`);
+  lines.push("");
+  lines.push("| data set / leg | file | alchemlyb | FELens |");
+  lines.push("|---|---|---|---|");
+  lines.push(...refusedRows);
+}
 lines.push("");
 lines.push("Decorrelation and convergence. \"Rows kept\" counts the files whose kept rows are the same rows as in alchemlyb. Convergence gives the largest difference over the 10 forward and 10 backward values and their errors, for TI / BAR / MBAR.");
 lines.push("");

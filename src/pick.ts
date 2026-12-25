@@ -10,7 +10,7 @@ function fileOf(entry: FileSystemFileEntry): Promise<File> {
 async function walk(entry: FileSystemEntry, out: PickedFile[]): Promise<void> {
   const path = entry.fullPath.replace(/^\//, "");
   if (entry.isFile) {
-    // Only .xvg files are opened: a run folder also holds trajectories of many gigabytes.
+    // Only .xvg and AMBER output files are opened: a run folder also holds trajectories of many gigabytes.
     const blob = inputKind(entry.name) === "other" ? EMPTY : await fileOf(entry as FileSystemFileEntry);
     out.push({ name: entry.name, path, blob });
   } else if (entry.isDirectory) {

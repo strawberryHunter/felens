@@ -1,18 +1,23 @@
 # FELens
 
 Free energies from alchemical simulations, in the browser. Drop the `dhdl.xvg` files of a
-GROMACS free-energy run and get ΔG by TI, BAR and MBAR, with the overlap between states and the
-convergence next to the numbers. The files are read and the estimators run in the browser tab;
-nothing is uploaded and nothing has to be installed.
+GROMACS free-energy run, or the output files of an AMBER one, and get ΔG by TI, BAR and MBAR,
+with the overlap between states and the convergence next to the numbers. The files are read
+and the estimators run in the browser tab; nothing is uploaded and nothing has to be installed.
 
-Status: early (0.1). GROMACS `dhdl.xvg` only. See [What is missing](#what-is-missing).
+Status: early (0.2). GROMACS `dhdl.xvg` and AMBER output files. See
+[What is missing](#what-is-missing).
 
 ## What it does
 
-- Reads `dhdl.xvg` and `dhdl.xvg.gz`, one file per λ window or expanded ensemble, dropped as
-  files or as a whole run folder. Other files in the folder are left unopened.
-- Sorts the files into legs by their λ components, temperature and list of states (by folder
-  when the files hold dH/dλ only) and names each leg after its folder.
+- Reads GROMACS `dhdl.xvg` (one file per λ window or expanded ensemble) and AMBER output
+  files of free-energy runs (`.out`, `.mdout`; pmemd or sander with `icfe = 1`: dV/dλ, and
+  the MBAR energies when `ifmbar = 1`), also gzipped, dropped as files or as a whole run
+  folder. Other files in the folder are left unopened. Energies are kJ/mol in GROMACS files
+  and kcal/mol in AMBER files; the temperature is read from the file.
+- Sorts the files into legs by their λ components, temperature, list of states and folder,
+  so that two runs with the same list of states (complex and solvent) stay apart, and names
+  each leg after its folder.
 - Thins correlated samples before the estimators, optionally after dropping the part before
   equilibration. Every row can be used instead.
 - Gives ΔG per leg by thermodynamic integration (trapezoid rule), BAR and MBAR with standard
@@ -52,12 +57,28 @@ all nine GROMACS data sets of alchemtest 1.0.0 (247 files):
 | estimators on the thinned rows | within 3.7e-12 kT; one ill-conditioned fit (two rows per state) at 2.5e-10 kT |
 | forward and backward convergence | within 1.8e-12 kT |
 
-The full table is in [validation/alchemlyb-gromacs.md](validation/alchemlyb-gromacs.md). To
-repeat it, write the reference tables with alchemlyb first (about 300 MB, not in the repository):
+And on the AMBER data sets of alchemtest (BACE, TYK2, a solvated molecule with dV/dλ only,
+and its files that are broken on purpose; 109 files):
+
+| | result |
+|---|---|
+| values read from the files | 1,444,643 compared, all bit-identical |
+| TI | within 5.3e-15 kT |
+| BAR | within 5.9e-15 kT |
+| MBAR: ΔG, its error, overlap matrix | within 8.0e-15 kT |
+| rows kept by thinning, with and without burn-in removal | the same rows in 359 of 359 cases |
+| estimators on the thinned rows, convergence | within 1.1e-14 kT |
+| files alchemlyb refuses | all 9 refused, with the reason |
+
+The full tables are in [validation/alchemlyb-gromacs.md](validation/alchemlyb-gromacs.md) and
+[validation/alchemlyb-amber.md](validation/alchemlyb-amber.md). To repeat them, write the
+reference tables with alchemlyb first (about 300 MB each, not in the repository):
 
 ```
 python scripts/reference/alchemlyb_ref.py validation/reference
 npm run compare-alchemlyb -- validation/reference --write validation/alchemlyb-gromacs.md
+python scripts/reference/alchemlyb_ref.py validation/reference-amber amber
+npm run compare-alchemlyb -- validation/reference-amber --write validation/alchemlyb-amber.md
 ```
 
 Where FELens differs from alchemlyb on purpose:
@@ -67,14 +88,22 @@ Where FELens differs from alchemlyb on purpose:
   between the first and the last sampled state, and the page says so. (alchemlyb 2.5.0 raises
   an error for such input with its default settings.)
 - A window whose series is constant keeps all its rows, with a note. alchemlyb raises an error.
+- An AMBER file whose own λ is not among the λ values of its MBAR energies has no usable
+  MBAR energies (as in alchemlyb). FELens uses it for TI and leaves it out of BAR and MBAR,
+  with a warning, instead of stopping.
+- An AMBER file with neither dV/dλ values nor MBAR energies is refused; alchemlyb returns
+  two empty tables.
 - Not ported: pymbar's L-BFGS-B fallback when the adaptive solver does not converge (FELens
   reports that it did not converge), and alchemlyb's bootstrap error for MBAR errors above 3 kT
   in the convergence analysis (the analytical error is given).
 
 ## What is missing
 
-- AMBER, NAMD and other engines; GROMACS `.edr` files.
+- NAMD and other engines; GROMACS `.edr` files; the energy files (`.en`) of AMBER.
 - bzip2 files (unpack them first) and files that need a temperature given by hand.
+- For AMBER, the times of the rows are computed from the intervals in the header of the
+  file, as alchemlyb does, not read from the TIME(PS) column. The results do not depend on
+  them.
 - Block averages, bootstrap errors, λ-schedule suggestions.
 - The cost on very long runs has not been measured.
 
@@ -82,8 +111,8 @@ Where FELens differs from alchemlyb on purpose:
 
 FELens re-implements calculations of [pymbar](https://github.com/choderalab/pymbar) (MIT) and
 [alchemlyb](https://github.com/alchemistry/alchemlyb) (BSD-3-Clause); the sample and the test
-fixture are cut from the benzene data set of
-[alchemtest](https://github.com/alchemistry/alchemtest) (data set: CC0). Details and licence
+fixtures are cut from the benzene, BACE and TYK2 data sets of
+[alchemtest](https://github.com/alchemistry/alchemtest) (data sets: CC0). Details and licence
 texts: [THIRD_PARTY.md](THIRD_PARTY.md), [licenses/](licenses/).
 
 If you use the estimators, cite the methods: Shirts and Chodera, J. Chem. Phys. 129, 124105

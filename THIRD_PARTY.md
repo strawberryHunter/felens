@@ -8,6 +8,7 @@ calculations was followed from their source.
 |---|---|---|---|
 | BAR (`bar`, `bar_zero`, `exp`), MBAR solver ("adaptive"), asymptotic covariance, overlap matrix | pymbar 4.0.3, Copyright 2017 Michael R. Shirts, John D. Chodera, Shirts Lab, Chodera Lab | MIT, `licenses/pymbar-LICENSE.txt` | `src/lib/bar.ts`, `src/lib/mbar.ts` |
 | Rules of the GROMACS dhdl.xvg reader, TI with the trapezoid rule, BAR and MBAR along a path of states | alchemlyb 2.5.0, Copyright (c) 2016, alchemlyb developers | BSD-3-Clause, `licenses/alchemlyb-LICENSE.txt` | `src/lib/gmxDhdl.ts`, `src/lib/ti.ts`, `src/lib/bar.ts`, `src/lib/mbar.ts` |
+| Rules of the AMBER output reader (sections, repeated steps, MBAR energies relative to the λ of the run) | alchemlyb 2.5.0 (`parsing/amber.py`, parts of which alchemlyb adapted from alchemical-analysis of the Mobley Lab, MIT), as above | BSD-3-Clause, `licenses/alchemlyb-LICENSE.txt` | `src/lib/amber.ts` |
 | Statistical inefficiency, detection of the equilibrated part, thinning to independent samples | pymbar 4.0.3 (`timeseries`), as above | MIT, `licenses/pymbar-LICENSE.txt` | `src/lib/preprocess.ts` |
 | Which series is thinned and how (`decorrelate_dhdl`, `decorrelate_u_nk`), forward and backward convergence | alchemlyb 2.5.0, as above | BSD-3-Clause, `licenses/alchemlyb-LICENSE.txt` | `src/lib/preprocess.ts`, `src/lib/convergence.ts` |
 
@@ -17,6 +18,8 @@ Test data:
 |---|---|---|---|
 | Benzene in water, Coulomb leg, first 251 rows of each of the 5 windows (GROMACS) | alchemtest 1.0.0, Copyright (c) 2017, alchemtest developers; data set by Ian Kenney, March 2017, dedicated to the public domain (CC0) | package BSD-3-Clause, `licenses/alchemtest-LICENSE.txt`; data set CC0 | `src/lib/__fixtures__/benzene-coulomb/` |
 | Benzene in water, both legs (5 Coulomb and 16 van der Waals windows), first 1001 rows of each window, gzipped: the sample the page can open | the same data set (CC0) | data set CC0 | `public/samples/benzene/`, written by `scripts/reference/make_sample.py` |
+| BACE ligand pair, complex / decharge leg, first 50 printed steps of one window and 30 of the other four (AMBER) | alchemtest 1.0.0, as above; data set donated by Silicon Therapeutics, January 2018, dedicated to the public domain (CC0) | data set CC0 | `src/lib/__fixtures__/amber-bace-decharge/`, written by `scripts/reference/make_amber_fixture.py` |
+| TYK2 ligand pair, complex leg, first 3 printed steps of one window (AMBER) | alchemtest 1.0.0, as above; data set of March 2023, dedicated to the public domain (CC0) | data set CC0 | `src/lib/__fixtures__/amber-tyk2/`, written by the same script |
 
 The symmetric eigenvalue routine in `src/lib/numeric.ts` is the cyclic Jacobi scheme of
 Rutishauser (Numer. Math. 9, 1 (1966)), written anew.

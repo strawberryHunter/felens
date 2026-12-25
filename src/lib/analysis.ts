@@ -1,9 +1,11 @@
+import { parseAmberOut } from "./amber";
 import { barEstimate } from "./bar";
 import { forwardBackward, type ConvergencePoint, type EstimatorName } from "./convergence";
 import { toReducedPotentials, toTiGroups } from "./dataset";
 import { parseGmxDhdl } from "./gmxDhdl";
 import { mbarEstimate } from "./mbar";
 import { decorrelate } from "./preprocess";
+import { engineOfName, type Engine } from "./readInput";
 import { tiEstimate } from "./ti";
 import { compareLambda, sameLambda, type AlchemData } from "./types";
 
@@ -18,7 +20,26 @@ export interface SourceFile {
 export interface ParsedFile {
   name: string;
   path: string;
+  /** The program that wrote the file. */
+  engine: Engine;
+  /** The table of the file. When the file has two tables with rows of their own (AMBER), the dH/dλ one. */
   data: AlchemData;
+  /** The energies at the other states, when they have rows of their own: AMBER writes them at another interval than dV/dλ. */
+  potentials?: AlchemData;
+}
+
+/** The table of a file that holds its energies at the other states; for most files its only table. */
+export function potentialsOf(file: ParsedFile): AlchemData {
+  return file.potentials ?? file.data;
+}
+
+function readSource(source: SourceFile): ParsedFile {
+  const { name, path } = source;
+  if (engineOfName(name) !== "amber") return { name, path, engine: "gromacs", data: parseGmxDhdl(source.text) };
+  const { gradients, potentials } = parseAmberOut(source.text);
+  if (gradients) return potentials ? { name, path, engine: "amber", data: gradients, potentials } : { name, path, engine: "amber", data: gradients };
+  if (!potentials) throw new Error("The file holds no dV/dλ values and no MBAR energies.");
+  return { name, path, engine: "amber", data: potentials };
 }
 
 export interface RejectedFile {
@@ -27,13 +48,13 @@ export interface RejectedFile {
   reason: string;
 }
 
-/** Reads every file; a file that is not a dhdl.xvg of a free-energy run is listed with the reason. */
+/** Reads every file (GROMACS dhdl.xvg, AMBER output by its name); a file that is not of a free-energy run is listed with the reason. */
 export function parseFiles(sources: SourceFile[]): { parsed: ParsedFile[]; rejected: RejectedFile[] } {
   const parsed: ParsedFile[] = [];
   const rejected: RejectedFile[] = [];
   for (const source of sources) {
     try {
-      parsed.push({ name: source.name, path: source.path, data: parseGmxDhdl(source.text) });
+      parsed.push(readSource(source));
     } catch (error) {
       rejected.push({ name: source.name, path: source.path, reason: error instanceof Error ? error.message : String(error) });
     }
@@ -57,57 +78,92 @@ function folders(path: string): string[] {
 
 /**
  * Sorts files into transformations ("legs"). Files belong together when they have the same λ
- * components, the same temperature and the same list of states in their ΔH columns. Files
- * without ΔH columns (dH/dλ only) are told apart by their folder instead: the parent folder, or
- * the folder above when every file sits in a folder of its own.
+ * components, the same temperature, the same list of states their energies are given at, and
+ * the same leg folder: the nearest folder above a file that holds more than one state. So the
+ * folder of a window (also with its restarts) is passed over, and two runs with the same list
+ * of states (complex and solvent, two repeats) stay apart. Files without energies at other
+ * states (dH/dλ only) join the one leg of their folder that has them.
  */
 export function groupLegs(files: ParsedFile[]): Leg[] {
-  const parents = files.map((f) => folders(f.path).join("/"));
-  const ownFolder = files.length > 1 && new Set(parents).size === files.length;
-  const groups = new Map<string, ParsedFile[]>();
+  const run = files.map((f) => `${f.data.lambdaNames.join(",")}|${f.data.temperature}`);
+  // The states found in and below every folder, per kind of run.
+  const below = new Map<string, Set<string>>();
   for (const [i, file] of files.entries()) {
-    const d = file.data;
-    const place = ownFolder ? folders(file.path).slice(0, -1).join("/") : parents[i];
-    const states = d.evalStates.length > 0 ? JSON.stringify(d.evalStates) : `folder:${place}`;
-    const key = `${d.lambdaNames.join(",")}|${d.temperature}|${states}`;
-    const group = groups.get(key);
-    if (group) group.push(file);
-    else groups.set(key, [file]);
+    const parts = folders(file.path);
+    const states = file.data.sampledStates.map((s) => JSON.stringify(s));
+    for (let depth = parts.length; depth >= 0; depth--) {
+      const key = `${run[i]}|${parts.slice(0, depth).join("/")}`;
+      let found = below.get(key);
+      if (!found) below.set(key, (found = new Set()));
+      for (const s of states) found.add(s);
+    }
   }
-  // Folders shared by all files say nothing about the leg; the first folder below them does.
+  const legFolder = (i: number): string[] => {
+    const parts = folders(files[i].path);
+    for (let depth = parts.length; depth > 0; depth--) if (below.get(`${run[i]}|${parts.slice(0, depth).join("/")}`)!.size > 1) return parts.slice(0, depth);
+    return [];
+  };
+  interface Group {
+    run: string;
+    states: string;
+    folder: string[];
+    files: ParsedFile[];
+  }
+  const groups = new Map<string, Group>();
+  for (const [i, file] of files.entries()) {
+    const evalStates = potentialsOf(file).evalStates;
+    const states = evalStates.length > 0 ? JSON.stringify(evalStates) : "";
+    const folder = legFolder(i);
+    const key = `${run[i]}|${states}|${folder.join("/")}`;
+    const group = groups.get(key);
+    if (group) group.files.push(file);
+    else groups.set(key, { run: run[i], states, folder, files: [file] });
+  }
+  // A file without energies at other states belongs to the leg of its folder, when there is one such leg.
+  for (const [key, group] of [...groups]) {
+    if (group.states !== "") continue;
+    const withStates = [...groups.values()].filter((g) => g.states !== "" && g.run === group.run && g.folder.join("/") === group.folder.join("/"));
+    if (withStates.length !== 1) continue;
+    withStates[0].files.push(...group.files);
+    groups.delete(key);
+  }
+  // Folders shared by all files say nothing about the leg; the folders below them do.
   const all = files.map((f) => folders(f.path));
   let shared = 0;
   while (all.length > 0 && all.every((p) => p.length > shared && p[shared] === all[0][shared])) shared++;
   const legs: Leg[] = [];
+  const places: string[][] = [];
+  const listedStates = (members: ParsedFile[]): number[][] => members.map(potentialsOf).find((d) => d.evalStates.length > 0)?.evalStates ?? [];
+  const statesOfLeg = (leg: Leg): number[][] => listedStates(leg.files);
   for (const group of groups.values()) {
-    const first = group[0].data;
+    const first = group.files[0].data;
+    const listed = listedStates(group.files);
     const position = (f: ParsedFile): number => {
       const own = f.data.sampledStates[f.data.stateIndex[0]];
-      return first.evalStates.findIndex((s) => sameLambda(s, own));
+      return listed.findIndex((s) => sameLambda(s, own));
     };
-    group.sort((a, b) => {
+    group.files.sort((a, b) => {
       const pa = position(a);
       const pb = position(b);
       if (pa !== pb && pa >= 0 && pb >= 0) return pa - pb;
       const byLambda = compareLambda(a.data.sampledStates[a.data.stateIndex[0]], b.data.sampledStates[b.data.stateIndex[0]]);
       return byLambda !== 0 ? byLambda : a.path.localeCompare(b.path);
     });
-    legs.push({ id: `leg${legs.length + 1}`, label: "", files: group, lambdaNames: first.lambdaNames, temperature: first.temperature });
+    legs.push({ id: `leg${legs.length + 1}`, label: "", files: group.files, lambdaNames: first.lambdaNames, temperature: first.temperature });
+    places.push(group.folder.slice(shared));
   }
   // Name of a leg: its own folder; for a single leg the folder all files share; else the λ
   // components that change along it. Legs that would share a name also get their state count.
-  const stateCount = (leg: Leg): number => (leg.files[0].data.evalStates.length > 0 ? leg.files[0].data.evalStates.length : leg.files.length);
+  const stateCount = (leg: Leg): number => (statesOfLeg(leg).length > 0 ? statesOfLeg(leg).length : leg.files.length);
   const byLambda = (leg: Leg): string => {
-    const d = leg.files[0].data;
-    const states = d.evalStates.length > 0 ? d.evalStates : leg.files.map((f) => f.data.sampledStates[0]);
-    const changing = d.lambdaNames.filter((_, c) => states.some((state) => state[c] !== states[0][c]));
-    return (changing.length > 0 ? changing : d.lambdaNames).join(" + ");
+    const listed = statesOfLeg(leg);
+    const states = listed.length > 0 ? listed : leg.files.map((f) => f.data.sampledStates[0]);
+    const changing = leg.lambdaNames.filter((_, c) => states.some((state) => state[c] !== states[0][c]));
+    return (changing.length > 0 ? changing : leg.lambdaNames).join(" + ");
   };
-  for (const leg of legs) {
-    const paths = leg.files.map((f) => folders(f.path));
-    const own = paths[0][shared];
-    if (legs.length > 1 && own !== undefined && paths.every((p) => p[shared] === own)) leg.label = own;
-    else if (legs.length === 1 && shared > 0) leg.label = paths[0][shared - 1];
+  for (const [i, leg] of legs.entries()) {
+    if (legs.length > 1 && places[i].length > 0) leg.label = places[i].join("/");
+    else if (legs.length === 1 && shared > 0) leg.label = all[0][shared - 1];
     else leg.label = byLambda(leg);
   }
   const count = (label: string): number => legs.filter((l) => l.label === label).length;
@@ -145,6 +201,8 @@ export interface FileSummary {
   rows: number;
   /** Time of the first and the last row, in ps. */
   timeRange: [number, number];
+  /** Rows of the energies at the other states, when they are written at another interval than dH/dλ (AMBER). */
+  potentialRows?: number;
   /** Rows used for TI and their statistical inefficiency, when the samples were thinned. */
   dhdl?: { kept: number; g: number; burnin: number };
   /** Rows used for BAR and MBAR and their statistical inefficiency, when the samples were thinned. */
@@ -191,6 +249,12 @@ export interface LegAnalysis {
   warnings: string[];
 }
 
+/** What the two kinds of data are called in the files of each program. */
+const WORDS: Record<Engine, { gradients: string; energies: string; energiesAre: string }> = {
+  gromacs: { gradients: "dH/dλ columns", energies: "ΔH columns", energiesAre: "energies at the other states" },
+  amber: { gradients: "dV/dλ values", energies: "MBAR energies", energiesAre: "energies at the other λ values, written with ifmbar = 1" },
+};
+
 /** Overlap between neighbouring states below this is poor (Klimovich, Shirts and Mobley 2015). */
 export const POOR_OVERLAP = 0.03;
 
@@ -214,6 +278,7 @@ export function prepareLeg(leg: Leg, options: AnalysisOptions): Prepared {
   const out: Prepared = { dhdl: [], uNk: [], files: [] };
   for (const file of leg.files) {
     const d = file.data;
+    const energies = potentialsOf(file);
     const summary: FileSummary = {
       name: file.name,
       path: file.path,
@@ -223,13 +288,18 @@ export function prepareLeg(leg: Leg, options: AnalysisOptions): Prepared {
       timeRange: [d.time[0], d.time[d.time.length - 1]],
       notes: [...d.notes],
     };
+    if (energies !== d) {
+      summary.potentialRows = energies.time.length;
+      for (const note of energies.notes) if (!summary.notes.includes(note)) summary.notes.push(note);
+    }
     for (const kind of ["dhdl", "uNk"] as const) {
-      if (d[kind].length === 0) continue;
+      const rows = kind === "uNk" ? energies : d;
+      if (rows[kind].length === 0) continue;
       if (!options.thin) {
-        out[kind].push(d);
+        out[kind].push(rows);
         continue;
       }
-      const result = decorrelate(d, kind, { removeBurnin: options.removeBurnin });
+      const result = decorrelate(rows, kind, { removeBurnin: options.removeBurnin });
       out[kind].push(result.data);
       summary[kind] = { kept: result.kept, g: result.g, burnin: result.burnin };
       for (const note of result.data.notes) if (!summary.notes.includes(note)) summary.notes.push(note);
@@ -252,8 +322,9 @@ export function analyzePrepared(leg: Leg, prepared: Prepared): LegAnalysis {
   for (const f of prepared.files) if (f.sampledStates === 1) perState.set(formatLambda(f.lambda), (perState.get(formatLambda(f.lambda)) ?? 0) + 1);
   for (const [lambda, count] of perState) if (count > 1) analysis.warnings.push(`${count} files hold the state λ = ${lambda}; their samples are used together.`);
 
+  const words = WORDS[leg.files[0].engine];
   if (prepared.dhdl.length !== nFiles) {
-    analysis.unavailable.TI = prepared.dhdl.length === 0 ? "The files have no dH/dλ columns." : `${nFiles - prepared.dhdl.length} of ${nFiles} files have no dH/dλ columns.`;
+    analysis.unavailable.TI = prepared.dhdl.length === 0 ? `The files have no ${words.gradients}.` : `${nFiles - prepared.dhdl.length} of ${nFiles} files have no ${words.gradients}.`;
   } else {
     try {
       const ti = tiEstimate(toTiGroups(prepared.dhdl));
@@ -271,11 +342,16 @@ export function analyzePrepared(leg: Leg, prepared: Prepared): LegAnalysis {
     }
   }
 
-  if (prepared.uNk.length !== nFiles) {
-    const why = prepared.uNk.length === 0 ? "The files have no ΔH columns (energies at the other states)." : `${nFiles - prepared.uNk.length} of ${nFiles} files have no ΔH columns.`;
+  if (prepared.uNk.length === 0) {
+    const why = `The files have no ${words.energies} (${words.energiesAre}).`;
     analysis.unavailable.BAR = why;
     analysis.unavailable.MBAR = why;
     return analysis;
+  }
+  if (prepared.uNk.length !== nFiles) {
+    // As a file that is missing: MBAR goes across its state, BAR cannot.
+    const without = leg.files.filter((f) => potentialsOf(f).uNk.length === 0).map((f) => formatLambda(f.data.sampledStates[f.data.stateIndex[0]]));
+    analysis.warnings.push(`${without.length} of ${nFiles} files ${without.length === 1 ? "has" : "have"} no ${words.energies} and ${without.length === 1 ? "is" : "are"} left out of BAR and MBAR: λ = ${without.join(", ")}.`);
   }
   let data: ReturnType<typeof toReducedPotentials>;
   try {
@@ -290,7 +366,7 @@ export function analyzePrepared(leg: Leg, prepared: Prepared): LegAnalysis {
   if (missing > 0) {
     const inside = data.nK.filter((n, k) => n === 0 && k > sampled[0] && k < sampled[sampled.length - 1]).length;
     analysis.warnings.push(
-      `${missing} of the ${data.states.length} states listed in the files have no samples${inside > 0 ? `, ${inside} of them between sampled states` : " (before or after the sampled ones)"}. Results are given between the first and the last sampled state.`,
+      `${missing} of the ${data.states.length} states listed in the files ${missing === 1 ? "has" : "have"} no samples${inside > 0 ? `, ${inside} of them between sampled states` : " (before or after the sampled ones)"}. Results are given between the first and the last sampled state.`,
     );
   }
   if (sampled.length < 2) {
@@ -343,9 +419,14 @@ export function convergenceOfLeg(leg: Leg, estimator: EstimatorName, options: An
 
 /** `convergenceOfLeg` on rows that were prepared before. */
 export function convergenceOfPrepared(leg: Leg, prepared: Prepared, estimator: EstimatorName, num = 10): ConvergencePoint[] {
-  const windows = estimator === "TI" ? prepared.dhdl : prepared.uNk;
-  if (windows.length !== leg.files.length) throw new Error(estimator === "TI" ? "Not every file has dH/dλ columns." : "Not every file has ΔH columns.");
-  return forwardBackward(windows, estimator, num);
+  const words = WORDS[leg.files[0].engine];
+  if (estimator === "TI") {
+    if (prepared.dhdl.length !== leg.files.length) throw new Error(`Not every file has ${words.gradients}.`);
+    return forwardBackward(prepared.dhdl, estimator, num);
+  }
+  // Files without energies at the other states are left out, as in the estimate itself.
+  if (prepared.uNk.length === 0) throw new Error(`The files have no ${words.energies}.`);
+  return forwardBackward(prepared.uNk, estimator, num);
 }
 
 /** Signed sum over legs, in the unit of the parts; the errors add in quadrature. NaN when a leg has no value. */

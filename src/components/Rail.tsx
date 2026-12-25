@@ -3,7 +3,7 @@ import type { AnalysisOptions, RejectedFile } from "../lib/analysis";
 import type { LegInfo } from "../lib/session";
 import { cx, IconButton, Section, Switch } from "./ui";
 
-/** Files that could not be used are listed up to this many; a run folder can hold hundreds of other .xvg files. */
+/** Files that could not be used are listed up to this many; a run folder can hold hundreds of other .xvg and .out files. */
 const SHOWN = 30;
 
 export function Rail({
@@ -77,10 +77,10 @@ export function Rail({
               </li>
             ))}
           </ul>
-          {rejected.length > SHOWN && <p className="text-[12px] text-muted">and {rejected.length - SHOWN} more .xvg files that are not dhdl files.</p>}
+          {rejected.length > SHOWN && <p className="text-[12px] text-muted">and {rejected.length - SHOWN} more files that are not of a free-energy run.</p>}
           {ignored > 0 && (
             <p className="text-[12px] leading-snug text-muted">
-              {ignored.toLocaleString("en-US")} other {ignored === 1 ? "file was" : "files were"} not .xvg and left unopened.
+              {ignored.toLocaleString("en-US")} other {ignored === 1 ? "file was" : "files were"} of another kind and left unopened.
             </p>
           )}
         </Section>

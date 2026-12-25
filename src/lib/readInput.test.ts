@@ -1,6 +1,6 @@
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { bytesToText, inputKind, readPicked } from "./readInput";
+import { bytesToText, engineOfName, inputKind, readPicked } from "./readInput";
 
 describe("inputKind", () => {
   it("knows .xvg files, packed or not", () => {
@@ -8,6 +8,23 @@ describe("inputKind", () => {
     expect(inputKind("DHDL.XVG.GZ")).toBe("gzip");
     expect(inputKind("dhdl.xvg.bz2")).toBe("bzip2");
     expect(inputKind("topol.tpr")).toBe("other");
+  });
+
+  it("knows AMBER output files, packed or not", () => {
+    expect(inputKind("ti-0.25.out")).toBe("amber");
+    expect(inputKind("prod.MDOUT")).toBe("amber");
+    expect(inputKind("ti-0.25.out.gz")).toBe("gzip");
+    expect(inputKind("ti-0.25.out.bz2")).toBe("bzip2");
+    expect(inputKind("ti.rst7")).toBe("other");
+  });
+});
+
+describe("engineOfName", () => {
+  it("names the program a file name stands for", () => {
+    expect(engineOfName("dhdl.xvg.gz")).toBe("gromacs");
+    expect(engineOfName("ti-0.25.out")).toBe("amber");
+    expect(engineOfName("ti.mdout.gz")).toBe("amber");
+    expect(engineOfName("md.log")).toBeNull();
   });
 });
 
@@ -34,6 +51,8 @@ describe("readPicked", () => {
       { name: "dhdl.xvg.gz", path: "w1/dhdl.xvg.gz", text: "0 2\n" },
     ]);
     expect(result.ignored).toBe(1);
+    const shuffled = await readPicked(["w10/a.xvg", "w2/a.xvg", "complex/a.xvg", "w1/a.xvg"].map((path) => ({ name: "a.xvg", path, blob })));
+    expect(shuffled.sources.map((s) => s.path)).toEqual(["complex/a.xvg", "w1/a.xvg", "w2/a.xvg", "w10/a.xvg"]);
     expect(result.rejected.map((r) => [r.path, r.reason.slice(0, 5)])).toEqual([
       ["w2/dhdl.xvg.bz2", "bzip2"],
       ["w3/bad.xvg.gz", "The f"],

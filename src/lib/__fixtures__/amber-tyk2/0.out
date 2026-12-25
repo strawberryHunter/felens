@@ -1,0 +1,475 @@
+
+          -------------------------------------------------------
+          Amber 20 PMEMD                              2020
+          -------------------------------------------------------
+
+| PMEMD implementation of SANDER, Release 18
+
+|  Compiled date/time: Thu Aug  4 11:42:00 2022
+| Run on 03/26/2023 at 23:17:32
+
+|   Executable path:
+| Working directory:
+|          Hostname:
+
+  [-O]verwriting output
+
+File Assignments:
+|   MDIN: prod.in                                                               
+|  MDOUT: prod_1.out                                                            
+| INPCRD: npt_12.rst                                                            
+|   PARM: ti.parm7                                                              
+| RESTRT: prod_1.rst                                                            
+|   REFC: refc                                                                  
+|  MDVEL: mdvel                                                                 
+|   MDEN: prod_1.en                                                             
+|  MDCRD: prod_1.nc                                                             
+| MDINFO: prod_1.info                                                           
+|  MDFRC: mdfrc                                                                 
+
+
+ Here is the input file:
+
+Complex 300K 5.0 ns nvt production                                             
+ &cntrl                                                                        
+  imin=0,                                                                      
+  ntx=1,                                                                       
+  irest=0,                                                                     
+  ntc=2,                                                                       
+  ntf=1,                                 
+  nstlim=5000000,                                                              
+  ntt=3,                                                                       
+  gamma_ln=2.0,                                                                
+  tautp=1.0,                                                                   
+  temp0=300.0,                                                                 
+  tempi=300.0,                                                                 
+  ntpr=2000,                                                                   
+  ntwr=10000,                                                                  
+  ntwe=2000,                                                                   
+  ntwx=250000,                                                                 
+  dt=0.001,                                                                    
+  ig=-1,                                                                       
+  ntb=1,                                                                       
+  cut=10.0,                                                                    
+  ioutfm=1,                                                                    
+  ntxo=2,                                                                      
+  iwrap=1,                                                                     
+  noshakemask=':1,2',                                                          
+  tishake=1,                                                                   
+                                                                               
+  icfe = 1, clambda = 0.00922, scalpha = 0.2, scbeta = 50.0,                   
+  logdvdl = 0, gti_add_sc = 1, gti_lam_sch = 1,                                
+  ifmbar = 1, mbar_states = 12,                                                
+  mbar_lambda = 0.00922, 0.04794, 0.11505, 0.20634, 0.31608, 0.43738, 0.56262, 
+  timask1 = ':1', timask2 = ':2',                                              
+  ifsc=1, scmask1=':1@C20,C101,C102,C103,H111,H112,H121,H122,H131,H132,H21', sc
+ /                                                                             
+                                                                               
+
+
+Note: ig = -1. Setting random seed to    79484 based on wallclock time in 
+      microseconds.
+| irandom = 1, using AMBER's internal random number generator (default).
+ 
+|--------------------- INFORMATION ----------------------
+| GPU (CUDA) Version of PMEMD in use: NVIDIA GPU IN USE.
+|                    Version 18.0.0
+| 
+|                      03/25/2018
+| 
+| Implementation by:
+|                    Ross C. Walker     (SDSC)
+|                    Scott Le Grand     (nVIDIA)
+| 
+| Version 18 performance extensions by:
+|                    David Cerutti     (Rutgers)
+| 
+| Precision model in use:
+|      [SPFP] - Single Precision Forces, 64-bit Fixed Point
+|               Accumulation. (Default)
+| 
+|--------------------------------------------------------
+ 
+|----------------- CITATION INFORMATION -----------------
+|
+|    When publishing work that utilized the CUDA version
+|    of AMBER, please cite the following in addition to
+|    the regular AMBER citations:
+|
+|  - Romelia Salomon-Ferrer; Andreas W. Goetz; Duncan
+|    Poole; Scott Le Grand; Ross C. Walker "Routine
+|    microsecond molecular dynamics simulations with
+|    AMBER - Part II: Particle Mesh Ewald", J. Chem.
+|    Theory Comput., 2013, 9 (9), pp3878-3888,
+|    DOI: 10.1021/ct400314y.
+|
+|  - Andreas W. Goetz; Mark J. Williamson; Dong Xu;
+|    Duncan Poole; Scott Le Grand; Ross C. Walker
+|    "Routine microsecond molecular dynamics simulations
+|    with AMBER - Part I: Generalized Born", J. Chem.
+|    Theory Comput., 2012, 8 (5), pp1542-1555.
+|
+|  - Scott Le Grand; Andreas W. Goetz; Ross C. Walker
+|    "SPFP: Speed without compromise - a mixed precision
+|    model for GPU accelerated molecular dynamics
+|    simulations.", Comp. Phys. Comm., 2013, 184
+|    pp374-380, DOI: 10.1016/j.cpc.2012.09.022
+|
+|    When publishing work that utilized the CUDA version
+|    of TI, BAR, MBAR or FEP please cite the following 
+|    publications in addition to the regular AMBER 
+|    GPU citations:
+|
+|  - Daniel J. Mermelstein; Charles Lin; Gard Nelson; 
+|    Rachael Kretsch; J. Andrew McCammon; Ross C. Walker
+|    "Fast and Flexible GPU Accelerated Binding 
+|    Free Energy Calculations within the AMBER Molecular
+|    Dynamics Package" J. Comp. Chem., 2018,
+|    DOI: 10.1002/jcc.25187
+|
+|  - Tai-Sung Lee; Yuan Hu; Brad Sherborne; Zhuyan Guo;
+|    Darrin M. York
+|    "Toward Fast and Accurate Binding Affinity Prediction with
+|    pmemdGTI: An Efficient Implementation of GPU-Accelerated
+|    Thermodynamic Integration"
+|    J. Chem. Theory Comput., 2017, 13 (7), 3077
+|
+|
+|--------------------------------------------------------
+ 
+|------------------- GPU DEVICE INFO --------------------
+|
+|            CUDA_VISIBLE_DEVICES: 0
+|   CUDA Capable Devices Detected:      1
+|           CUDA Device ID in use:      0
+|                CUDA Device Name: Tesla V100-SXM2-16GB
+|     CUDA Device Global Mem Size:  16160 MB
+| CUDA Device Num Multiprocessors:     80
+|           CUDA Device Core Freq:   1.53 GHz
+|
+|--------------------------------------------------------
+ 
+ 
+| Conditional Compilation Defines Used:
+| PUBFFT
+| BINTRAJ
+| CUDA
+| EMIL
+
+| Largest sphere to fit in unit cell has radius =    29.035
+
+| New format PARM file being parsed.
+| Version =    1.000 Date = 03/26/23 Time = 00:16:03
+
+| Note: 1-4 EEL scale factors are being read from the topology file.
+
+| Note: 1-4 VDW scale factors are being read from the topology file.
+| Duplicated    0 dihedrals
+
+| Duplicated    0 dihedrals
+
+--------------------------------------------------------------------------------
+   1.  RESOURCE   USE: 
+--------------------------------------------------------------------------------
+
+ getting box info from netcdf restart file
+ NATOM  =   24229 NTYPES =      26 NBONH =   21829 MBONA  =    2462
+ NTHETH =    5337 MTHETA =    3332 NPHIH =   10821 MPHIA  =   10294
+ NHPARM =       0 NPARM  =       0 NNB   =   52180 NRES   =    6790
+ NBONA  =    2462 NTHETA =    3332 NPHIA =   10294 NUMBND =      84
+ NUMANG =     186 NPTRA  =     212 NATYP =      49 NPHB   =       0
+ IFBOX  =       1 NMXRS  =      39 IFCAP =       0 NEXTRA =       0
+ NCOPY  =       0
+
+| Coordinate Index Table dimensions:    10   10   12
+| Direct force subcell size =     5.8318    5.8070    5.8631
+
+     BOX TYPE: RECTILINEAR
+
+--------------------------------------------------------------------------------
+   2.  CONTROL  DATA  FOR  THE  RUN
+--------------------------------------------------------------------------------
+
+default_name                                                                    
+
+General flags:
+     imin    =       0, nmropt  =       0
+
+Nature and format of input:
+     ntx     =       1, irest   =       0, ntrx    =       1
+
+Nature and format of output:
+     ntxo    =       2, ntpr    =    2000, ntrx    =       1, ntwr    =   10000
+     iwrap   =       1, ntwx    =  250000, ntwv    =       0, ntwe    =    2000
+     ioutfm  =       1, ntwprt  =       0, idecomp =       0, rbornstat=      0
+
+Potential function:
+     ntf     =       1, ntb     =       1, igb     =       0, nsnb    =      25
+     ipol    =       0, gbsa    =       0, iesp    =       0
+     dielc   =   1.00000, cut     =  10.00000, intdiel =   1.00000
+
+Frozen or restrained atoms:
+     ibelly  =       0, ntr     =       0
+
+Molecular dynamics:
+     nstlim  =   5000000, nscm    =      1000, nrespa  =         1
+     t       =   0.00000, dt      =   0.00100, vlimit  =  -1.00000
+
+Langevin dynamics temperature regulation:
+     ig      =   79484
+     temp0   = 300.00000, tempi   = 300.00000, gamma_ln=   2.00000
+
+SHAKE:
+     ntc     =       2, jfastw  =       0
+     tol     =   0.00001
+
+Free energy options:
+     icfe    =       1, ifsc    =       1, klambda =       1
+     clambda =  0.0092, scalpha =  0.2000, scbeta  = 50.0000
+     sceeorder =       2
+     dynlmb =  0.0000 logdvdl =       0
+
+FEP MBAR options:
+     ifmbar  =       1,  bar_intervall =      100
+     mbar_states =      12
+
+| Intermolecular bonds treatment:
+|     no_intermolecular_bonds =       1
+
+| Energy averages sample interval:
+|     ene_avg_sampling =    2000
+
+Ewald parameters:
+     verbose =       0, ew_type =       0, nbflag  =       1, use_pme =       1
+     vdwmeth =       1, eedmeth =       1, netfrc  =       1
+     Box X =   58.318   Box Y =   58.070   Box Z =   70.357
+     Alpha =   90.000   Beta  =   90.000   Gamma =   90.000
+     NFFT1 =   64       NFFT2 =   64       NFFT3 =   72
+     Cutoff=   10.000   Tol   =0.100E-04
+     Ewald Coefficient =  0.27511
+     Interpolation order =    4
+     TI Mask 1 :1; matches     39 atoms
+     TI Mask 2 :2; matches     32 atoms
+     TI region 1:   24197 atoms
+     TI region 2:   24190 atoms
+     SC Mask 1 :1@C20,C101,C102,C103,H111,H112,H121,H122,H131,H132,H21; matches     11 atoms
+     SC Mask 2 :2@C20,H202,H201,H21; matches      4 atoms
+
+    MBAR - lambda values considered:
+      12 total:  0.0092 0.0479 0.1150 0.2063 0.3161 0.4374 0.5626 0.6839 0.7937 0.8850 0.9521 0.9908
+    Extra energies will be computed  50000 times.
+ Noshake mask :1,2; matches      71 atoms.
+
+--------------------------------------------------------------------------------
+   3.  ATOMIC COORDINATES AND VELOCITIES
+--------------------------------------------------------------------------------
+
+default_name                                                                    
+ begin time read from input coords =  1100.000 ps
+
+ 
+ Number of triangulated 3-point waters found:     6495
+   Removing shake constraints from H21   LIG   2 -- C20   LIG   2
+   Removing shake constraints from H1    LIG   2 -- C1    LIG   2
+   Removing shake constraints from H2    LIG   2 -- C2    LIG   2
+   Removing shake constraints from H6    LIG   2 -- C6    LIG   2
+   Removing shake constraints from HN10  LIG   2 -- N10   LIG   2
+   Removing shake constraints from H12   LIG   2 -- C12   LIG   2
+   Removing shake constraints from H13   LIG   2 -- C13   LIG   2
+   Removing shake constraints from H16   LIG   2 -- C16   LIG   2
+   Removing shake constraints from HN17  LIG   2 -- N17   LIG   2
+   Removing shake constraints from H201  LIG   2 -- C20   LIG   2
+   Removing shake constraints from H202  LIG   2 -- C20   LIG   2
+   Removing shake constraints from H1    REF   1 -- C1    REF   1
+   Removing shake constraints from H2    REF   1 -- C2    REF   1
+   Removing shake constraints from H6    REF   1 -- C6    REF   1
+   Removing shake constraints from HN10  REF   1 -- N10   REF   1
+   Removing shake constraints from H12   REF   1 -- C12   REF   1
+   Removing shake constraints from H13   REF   1 -- C13   REF   1
+   Removing shake constraints from H16   REF   1 -- C16   REF   1
+   Removing shake constraints from HN17  REF   1 -- N17   REF   1
+   Removing shake constraints from H111  REF   1 -- C101  REF   1
+   Removing shake constraints from H112  REF   1 -- C101  REF   1
+   Removing shake constraints from H121  REF   1 -- C102  REF   1
+   Removing shake constraints from H122  REF   1 -- C102  REF   1
+   Removing shake constraints from H131  REF   1 -- C103  REF   1
+   Removing shake constraints from H132  REF   1 -- C103  REF   1
+   Removing shake constraints from H21   REF   1 -- C20   REF   1
+ Number of shake restraints removed in TI region  1 :       15
+ Number of shake restraints removed in TI region  2 :       11
+
+     Sum of charges for TI region  1 =   0.00199985
+     Skip neutralizing charges...
+
+
+     Sum of charges for TI region  2 =  -0.00200115
+     Skip neutralizing charges...
+
+| Dynamic Memory, Types Used:
+| Reals             1047214
+| Integers          1501922
+
+| Nonbonded Pairs Initial Allocation:     7328666
+
+| GPU memory information (estimate):
+| KB of GPU memory in use:    187354
+| KB of CPU memory in use:     57886
+
+--------------------------------------------------------------------------------
+   4.  RESULTS
+--------------------------------------------------------------------------------
+
+   DOF for the SC part  1 of the system:   33
+   DOF for the SC part  2 of the system:   12
+
+| TI region  1
+
+
+ NSTEP =        0   TIME(PS) =       0.000  TEMP(K) =   435.08  PRESS =     0.0
+ Etot   =    -48673.1343  EKtot   =     21951.6990  EPtot      =    -70624.8333
+ BOND   =       869.3141  ANGLE   =      2439.7941  DIHED      =      3680.8227
+ 1-4 NB =      1093.8479  1-4 EEL =     11660.3496  VDWAALS    =      6286.1148
+ EELEC  =    -96655.0765  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ DV/DL  =         1.9887
+ ------------------------------------------------------------------------------
+
+  Softcore part of the system:      11 atoms,       TEMP(K)    =        1126.45
+ SC_Etot=        69.9223  SC_EKtot=        36.9349  SC_EPtot   =        32.9874
+ SC_BOND=         5.9581  SC_ANGLE=        13.6586  SC_DIHED   =        10.4862
+ SC_14NB=         0.0777  SC_14EEL=         0.6205  SC_VDW     =        -0.0491
+ SC_EEL =         2.2353
+ SC_RES_DIST=     0.0000  SC_RES_ANG=       0.0000  SC_RES_TORS=         0.0000
+ SC_EEL_DER=      0.0051  SC_VDW_DER=      -0.0092  SC_DERIV   =        -0.0041
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =        0   TIME(PS) =       0.000  TEMP(K) =   435.15  PRESS =     0.0
+ Etot   =    -48678.2756  EKtot   =     21946.5577  EPtot      =    -70624.8333
+ BOND   =       869.3141  ANGLE   =      2439.7941  DIHED      =      3680.8227
+ 1-4 NB =      1093.8479  1-4 EEL =     11660.3496  VDWAALS    =      6286.1148
+ EELEC  =    -96655.0765  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ DV/DL  =         1.9887
+ ------------------------------------------------------------------------------
+
+  Softcore part of the system:       4 atoms,       TEMP(K)    =        2709.76
+ SC_Etot=        41.4450  SC_EKtot=        32.3088  SC_EPtot   =         9.1361
+ SC_BOND=         0.8103  SC_ANGLE=         5.5943  SC_DIHED   =         2.7316
+ SC_14NB=         0.0000  SC_14EEL=         0.0000  SC_VDW     =         0.0000
+ SC_EEL =         0.0000
+ SC_RES_DIST=     0.0000  SC_RES_ANG=       0.0000  SC_RES_TORS=         0.0000
+ SC_EEL_DER=      0.0051  SC_VDW_DER=      -0.0092  SC_DERIV   =        -0.0041
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0092 =    -70575.920180
+Energy at 0.0479 =    -70575.870180
+Energy at 0.1150 =    -70576.080875
+Energy at 0.2063 =    -70577.120196
+Energy at 0.3161 =    -70579.444154
+Energy at 0.4374 =    -70583.105777
+Energy at 0.5626 =    -70587.088518
+Energy at 0.6839 =    -70590.073000
+Energy at 0.7937 =    -70591.485757
+Energy at 0.8850 =    -70591.788695
+Energy at 0.9521 =    -70591.731679
+Energy at 0.9908 =    -70591.655348
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =     2000   TIME(PS) =       2.000  TEMP(K) =   299.21  PRESS =     0.0
+ Etot   =    -55479.1649  EKtot   =     15096.7553  EPtot      =    -70575.9202
+ BOND   =       872.9884  ANGLE   =      2460.4187  DIHED      =      3643.9282
+ 1-4 NB =      1078.7493  1-4 EEL =     11660.3886  VDWAALS    =      6538.2557
+ EELEC  =    -96830.6490  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ DV/DL  =         2.0663
+ ------------------------------------------------------------------------------
+
+  Softcore part of the system:      11 atoms,       TEMP(K)    =         221.50
+ SC_Etot=        39.1859  SC_EKtot=         7.2626  SC_EPtot   =        31.9233
+ SC_BOND=         2.7171  SC_ANGLE=        19.3238  SC_DIHED   =         5.7932
+ SC_14NB=         1.3687  SC_14EEL=         0.1727  SC_VDW     =        -0.0221
+ SC_EEL =         2.5699
+ SC_RES_DIST=     0.0000  SC_RES_ANG=       0.0000  SC_RES_TORS=         0.0000
+ SC_EEL_DER=     -0.0194  SC_VDW_DER=      -0.0136  SC_DERIV   =        -0.0330
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =     2000   TIME(PS) =       2.000  TEMP(K) =   299.32  PRESS =     0.0
+ Etot   =    -55480.0940  EKtot   =     15095.8261  EPtot      =    -70575.9202
+ BOND   =       872.9884  ANGLE   =      2460.4187  DIHED      =      3643.9282
+ 1-4 NB =      1078.7493  1-4 EEL =     11660.3886  VDWAALS    =      6538.2557
+ EELEC  =    -96830.6490  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ DV/DL  =         2.0663
+ ------------------------------------------------------------------------------
+
+  Softcore part of the system:       4 atoms,       TEMP(K)    =         531.19
+ SC_Etot=        12.0715  SC_EKtot=         6.3334  SC_EPtot   =         5.7381
+ SC_BOND=         0.9228  SC_ANGLE=         1.9209  SC_DIHED   =         2.8944
+ SC_14NB=         0.0000  SC_14EEL=         0.0000  SC_VDW     =         0.0000
+ SC_EEL =         0.0000
+ SC_RES_DIST=     0.0000  SC_RES_ANG=       0.0000  SC_RES_TORS=         0.0000
+ SC_EEL_DER=     -0.0194  SC_VDW_DER=      -0.0136  SC_DERIV   =        -0.0330
+ ------------------------------------------------------------------------------
+
+
+MBAR Energy analysis:
+Energy at 0.0092 =    -70737.982491
+Energy at 0.0479 =    -70737.922424
+Energy at 0.1150 =    -70738.090447
+Energy at 0.2063 =    -70738.958774
+Energy at 0.3161 =    -70740.817459
+Energy at 0.4374 =    -70743.749452
+Energy at 0.5626 =    -70746.978501
+Energy at 0.6839 =    -70749.353906
+Energy at 0.7937 =    -70750.342269
+Energy at 0.8850 =    -70750.397512
+Energy at 0.9521 =    -70750.256037
+Energy at 0.9908 =    -70750.165310
+ ------------------------------------------------------------------------------
+
+
+| TI region  1
+
+
+ NSTEP =     4000   TIME(PS) =       4.000  TEMP(K) =   301.95  PRESS =     0.0
+ Etot   =    -55503.1085  EKtot   =     15234.8740  EPtot      =    -70737.9825
+ BOND   =       889.6810  ANGLE   =      2456.6027  DIHED      =      3646.5438
+ 1-4 NB =      1107.5429  1-4 EEL =     11650.4383  VDWAALS    =      6325.5354
+ EELEC  =    -96814.3265  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ DV/DL  =         2.2700
+ ------------------------------------------------------------------------------
+
+  Softcore part of the system:      11 atoms,       TEMP(K)    =         301.60
+ SC_Etot=        42.0811  SC_EKtot=         9.8890  SC_EPtot   =        32.1921
+ SC_BOND=         3.0951  SC_ANGLE=        15.6248  SC_DIHED   =        10.6324
+ SC_14NB=         0.0581  SC_14EEL=         0.6018  SC_VDW     =        -0.0495
+ SC_EEL =         2.2294
+ SC_RES_DIST=     0.0000  SC_RES_ANG=       0.0000  SC_RES_TORS=         0.0000
+ SC_EEL_DER=     -0.0279  SC_VDW_DER=      -0.0066  SC_DERIV   =        -0.0345
+ ------------------------------------------------------------------------------
+
+
+| TI region  2
+
+
+ NSTEP =     4000   TIME(PS) =       4.000  TEMP(K) =   301.94  PRESS =     0.0
+ Etot   =    -55509.8586  EKtot   =     15228.1239  EPtot      =    -70737.9825
+ BOND   =       889.6810  ANGLE   =      2456.6027  DIHED      =      3646.5438
+ 1-4 NB =      1107.5429  1-4 EEL =     11650.4383  VDWAALS    =      6325.5354
+ EELEC  =    -96814.3265  EHBOND  =         0.0000  RESTRAINT  =         0.0000
+ DV/DL  =         2.2700
+ ------------------------------------------------------------------------------
+
+--------------------------------------------------------------------------------
+   5.  TIMINGS
+--------------------------------------------------------------------------------

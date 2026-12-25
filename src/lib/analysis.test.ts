@@ -147,7 +147,7 @@ describe("analyzeLeg", () => {
 
   it("uses MBAR across a state without samples, and says that BAR cannot", () => {
     const a = analyzeLeg(groupLegs(parseFiles(coulomb().filter((_, i) => i !== 2)).parsed)[0], ALL);
-    expect(a.warnings[0]).toMatch(/^1 of the 5 states listed in the files have no samples, 1 of them between sampled states/);
+    expect(a.warnings[0]).toMatch(/^1 of the 5 states listed in the files has no samples, 1 of them between sampled states/);
     expect(a.mbar!.states).toEqual([[0], [0.25], [0.75], [1]]);
     expect(a.mbar!.steps).toHaveLength(3);
     near(a.mbar!.total.deltaF, a.mbar!.steps.reduce((s, p) => s + p.deltaF, 0), 1e-12);
@@ -203,5 +203,89 @@ describe("formatLambda", () => {
   it("writes one component bare and several as a vector", () => {
     expect(formatLambda([0.25])).toBe("0.25");
     expect(formatLambda([1, 0.5])).toBe("(1, 0.5)");
+  });
+});
+
+describe("AMBER output files", () => {
+  const amber = (name: string) => readFileSync(new URL(`./__fixtures__/${name}`, import.meta.url), "utf8");
+  const amberExpected = JSON.parse(amber("amber-bace-decharge/expected.json")) as Expected & { lambdas: number[]; rows: { dhdl: number[]; unk: number[] } };
+  /** The five windows of the BACE complex / decharge leg (298 K), all in one folder. */
+  const decharge = (root = "complex/decharge"): SourceFile[] => [0, 1, 2, 3, 4].map((i) => ({ name: `ti-${i}.out`, path: `${root}/ti-${i}.out`, text: amber(`amber-bace-decharge/${i}.out`) }));
+  const leg = () => groupLegs(parseFiles(decharge()).parsed)[0];
+
+  it("are read by their name, and a file of another kind is left out with the reason", () => {
+    const { parsed, rejected } = parseFiles([...decharge(), { name: "slurm-1.out", path: "complex/decharge/slurm-1.out", text: "job started\n".repeat(20) }]);
+    expect(parsed.map((f) => [f.engine, f.data.time.length, f.potentials?.time.length])).toEqual(amberExpected.rows.dhdl.map((n, i) => ["amber", n, amberExpected.rows.unk[i]]));
+    expect(rejected.map((r) => [r.path, r.reason])).toEqual([["complex/decharge/slurm-1.out", expect.stringContaining('No "CONTROL DATA" section')]]);
+  });
+
+  it("give the totals of alchemlyb on all rows, the rows it keeps and its convergence", () => {
+    const a = analyzeLeg(leg(), ALL);
+    expect(a.unavailable).toEqual({});
+    expect(a.temperature).toBe(298);
+    expect(a.files.map((f) => f.lambda[0])).toEqual(amberExpected.lambdas.slice().sort((x, y) => x - y));
+    near(a.ti!.total.deltaF, amberExpected.TI.delta_f[0][4], 1e-12);
+    near(a.ti!.total.dDeltaF, amberExpected.TI.d_delta_f[0][4], 1e-12);
+    near(a.bar!.total.deltaF, amberExpected.BAR.delta_f[0][4], 1e-10);
+    near(a.mbar!.total.deltaF, amberExpected.MBAR.delta_f[0][4], 1e-10);
+    near(a.mbar!.total.dDeltaF, amberExpected.MBAR.d_delta_f[0][4], 1e-10);
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) near(a.mbar!.overlap[i][j], amberExpected.MBAR.overlap[i][j], 1e-10);
+    const thinned = prepareLeg(leg(), { thin: true, removeBurnin: false });
+    expect(thinned.dhdl.map((w) => Array.from(w.time))).toEqual(amberExpected.decorrelated.dhdl);
+    expect(thinned.uNk.map((w) => Array.from(w.time))).toEqual(amberExpected.decorrelated.unk);
+    const burnin = prepareLeg(leg(), { thin: true, removeBurnin: true });
+    expect(burnin.dhdl.map((w) => Array.from(w.time))).toEqual(amberExpected.decorrelated.dhdl_burnin);
+    expect(burnin.uNk.map((w) => Array.from(w.time))).toEqual(amberExpected.decorrelated.unk_burnin);
+    for (const name of ["TI", "BAR", "MBAR"] as const) {
+      const points = convergenceOfLeg(leg(), name, ALL, 5);
+      const ref = amberExpected.convergence_fifths[name];
+      for (const [k, point] of points.entries()) {
+        near(point.forward, ref.Forward[k]!, 1e-9);
+        near(point.backward, ref.Backward[k]!, 1e-9);
+      }
+    }
+  });
+
+  it("keep two runs with the same list of states apart by their folders", () => {
+    const legs = groupLegs(parseFiles([...decharge("bace/complex/decharge"), ...decharge("bace/solvated/decharge")]).parsed);
+    expect(legs.map((l) => [l.label, l.files.length])).toEqual([
+      ["complex/decharge", 5],
+      ["solvated/decharge", 5],
+    ]);
+    // The same for GROMACS windows in folders of their own, and restarts stay with their window.
+    const gromacs = groupLegs(parseFiles([...coulomb("fe/complex"), ...coulomb("fe/solvent"), { name: "dhdl.xvg", path: "fe/solvent/0000/part2/dhdl.xvg", text: fixture("0.xvg") }]).parsed);
+    expect(gromacs.map((l) => [l.label, l.files.length])).toEqual([
+      ["complex", 5],
+      ["solvent", 6],
+    ]);
+  });
+
+  it("use a file without MBAR energies for TI, and leave it out of BAR and MBAR with a warning", () => {
+    const sources = decharge();
+    // Window 2 run at λ = 0.3, which is not one of the MBAR λ values: its MBAR energies cannot be used.
+    sources[2] = { ...sources[2], text: sources[2].text.replace("clambda =  0.5000", "clambda =  0.3000") };
+    const legs = groupLegs(parseFiles(sources).parsed);
+    expect(legs.map((l) => l.files.length)).toEqual([5]);
+    const a = analyzeLeg(legs[0], ALL);
+    expect(a.ti!.states).toEqual([[0], [0.25], [0.3], [0.75], [1]]);
+    expect(a.warnings).toContain("1 of 5 files has no MBAR energies and is left out of BAR and MBAR: λ = 0.3.");
+    expect(a.mbar!.states).toEqual([[0], [0.25], [0.75], [1]]);
+    expect(a.bar).toBeUndefined();
+    expect(convergenceOfLeg(legs[0], "MBAR", ALL, 5)).toHaveLength(5);
+  });
+
+  it("say why BAR and MBAR have no result when MBAR was off", () => {
+    const off = decharge().map((f) => ({ ...f, text: f.text.replace("ifmbar  =       1", "ifmbar  =       0") }));
+    const a = analyzeLeg(groupLegs(parseFiles(off).parsed)[0], ALL);
+    expect(a.ti!.steps).toHaveLength(4);
+    expect(a.unavailable.MBAR).toBe("The files have no MBAR energies (energies at the other λ values, written with ifmbar = 1).");
+    expect(() => convergenceOfLeg(groupLegs(parseFiles(off).parsed)[0], "BAR", ALL, 5)).toThrow(/no MBAR energies/);
+  });
+
+  it("count the rows of dV/dλ and of the MBAR energies apart when they differ", () => {
+    const one = groupLegs(parseFiles([{ name: "ti.out", path: "ti.out", text: amber("amber-tyk2/0.out") }]).parsed)[0];
+    const files = prepareLeg(one, ALL).files;
+    expect(files.map((f) => [f.rows, f.potentialRows])).toEqual([[3, 2]]);
+    expect(prepareLeg(leg(), ALL).files[0].potentialRows).toBe(50);
   });
 });

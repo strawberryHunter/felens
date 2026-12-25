@@ -8,15 +8,27 @@ export interface PickedFile {
   blob: Blob;
 }
 
-export type InputKind = "xvg" | "gzip" | "bzip2" | "other";
+/** The program that wrote a file. */
+export type Engine = "gromacs" | "amber";
 
-/** What a file name says about the file: only .xvg files (also gzipped) are read. */
+/** The program a file name stands for: GROMACS .xvg, AMBER .out or .mdout, also packed; null for other names. */
+export function engineOfName(name: string): Engine | null {
+  const plain = name.toLowerCase().replace(/\.(gz|bz2)$/, "");
+  if (plain.endsWith(".xvg")) return "gromacs";
+  if (plain.endsWith(".out") || plain.endsWith(".mdout")) return "amber";
+  return null;
+}
+
+export type InputKind = "xvg" | "amber" | "gzip" | "bzip2" | "other";
+
+/** What a file name says about the file: GROMACS .xvg and AMBER .out / .mdout files are read, also gzipped. */
 export function inputKind(name: string): InputKind {
   const lower = name.toLowerCase();
-  if (lower.endsWith(".xvg")) return "xvg";
-  if (lower.endsWith(".xvg.gz")) return "gzip";
-  if (lower.endsWith(".xvg.bz2")) return "bzip2";
-  return "other";
+  const engine = engineOfName(lower);
+  if (engine === null) return "other";
+  if (lower.endsWith(".gz")) return "gzip";
+  if (lower.endsWith(".bz2")) return "bzip2";
+  return engine === "amber" ? "amber" : "xvg";
 }
 
 /** Text of a file; gzip data (first bytes 1f 8b) is unpacked first. */
@@ -31,14 +43,16 @@ export interface ReadInput {
   sources: SourceFile[];
   /** Files that could not be read, with the reason. */
   rejected: RejectedFile[];
-  /** Files that are not .xvg and were left alone (a run folder holds many of them). */
+  /** Files of other kinds, which were left alone (a run folder holds many of them). */
   ignored: number;
 }
 
-/** Reads the .xvg files among the picked ones. */
+/** Reads the .xvg and AMBER output files among the picked ones. */
 export async function readPicked(picked: PickedFile[]): Promise<ReadInput> {
   const out: ReadInput = { sources: [], rejected: [], ignored: 0 };
-  for (const file of picked) {
+  // In the order of the paths (window 2 before window 10): a folder is listed in no fixed order.
+  const ordered = [...picked].sort((a, b) => a.path.localeCompare(b.path, "en", { numeric: true }));
+  for (const file of ordered) {
     const kind = inputKind(file.name);
     if (kind === "other") {
       out.ignored++;

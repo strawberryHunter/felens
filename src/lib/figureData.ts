@@ -1,4 +1,5 @@
 import { formatLambda, type EstimatorSummary, type LegAnalysis } from "./analysis";
+import { compareLambda, sameLambda } from "./types";
 import { kTTo, type EnergyUnit } from "./constants";
 import type { ConvergencePoint, EstimatorName } from "./convergence";
 
@@ -16,8 +17,13 @@ function summary(a: LegAnalysis, name: EstimatorName): EstimatorSummary | undefi
 
 export interface StepPoint {
   estimator: EstimatorName;
-  /** Index of the state the step starts from, among the states of its estimator. */
+  /**
+   * Position of the two states the step connects, among all states of the leg in the order of
+   * λ. Estimators can have different states (MBAR passes over a state without samples), so a
+   * step is placed by its own two states.
+   */
   from: number;
+  to: number;
   fromLambda: string;
   toLambda: string;
   /** ΔG of the step and its standard error, in the unit asked for (error NaN when there is none). */
@@ -28,12 +34,24 @@ export interface StepPoint {
 /** ΔG between neighbouring states for every estimator that has a result. */
 export function stepPoints(a: LegAnalysis, unit: EnergyUnit): StepPoint[] {
   const factor = kTTo(unit, a.temperature);
+  const all: number[][] = [];
+  for (const estimator of ESTIMATORS) for (const state of summary(a, estimator)?.states ?? []) if (!all.some((s) => sameLambda(s, state))) all.push(state);
+  all.sort(compareLambda);
+  const position = (state: number[]): number => all.findIndex((s) => sameLambda(s, state));
   const out: StepPoint[] = [];
   for (const estimator of ESTIMATORS) {
     const r = summary(a, estimator);
     if (!r) continue;
     for (const [i, step] of r.steps.entries()) {
-      out.push({ estimator, from: i, fromLambda: formatLambda(r.states[i]), toLambda: formatLambda(r.states[i + 1]), deltaG: step.deltaF * factor, error: step.dDeltaF * factor });
+      out.push({
+        estimator,
+        from: position(r.states[i]),
+        to: position(r.states[i + 1]),
+        fromLambda: formatLambda(r.states[i]),
+        toLambda: formatLambda(r.states[i + 1]),
+        deltaG: step.deltaF * factor,
+        error: step.dDeltaF * factor,
+      });
     }
   }
   return out;

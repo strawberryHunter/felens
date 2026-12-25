@@ -6,13 +6,13 @@ export function Landing({ onFiles, onFolder, onSample, busy, error, dragging }: 
     <main className="relative mx-auto max-w-3xl px-4 pb-24 pt-16 sm:pt-24">
       <div className="dots pointer-events-none absolute inset-x-0 top-0 -z-10 h-80 [mask-image:linear-gradient(to_bottom,black,transparent)]" />
       <div className="animate-fade-up text-center">
-        <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">GROMACS dhdl.xvg · TI · BAR · MBAR</p>
+        <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">GROMACS · AMBER · TI · BAR · MBAR</p>
         <h1 className="mx-auto mt-4 max-w-2xl text-balance text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
           ΔG from your λ windows, <br className="hidden sm:block" />
           <span className="text-gradient">in the browser</span>
         </h1>
         <p className="mx-auto mt-5 max-w-xl text-pretty text-[16px] leading-relaxed text-muted">
-          Drop the dhdl.xvg files of a free-energy run. FELens sorts them into legs, thins correlated samples and gives ΔG by three estimators, with the overlap between states and the convergence next to the numbers.
+          Drop the output files of a free-energy run: GROMACS dhdl.xvg or AMBER output. FELens sorts them into legs, thins correlated samples and gives ΔG by three estimators, with the overlap between states and the convergence next to the numbers.
         </p>
       </div>
 
@@ -25,8 +25,8 @@ export function Landing({ onFiles, onFolder, onSample, busy, error, dragging }: 
         <div className="mx-auto grid size-12 place-items-center rounded-2xl bg-raised text-accent">
           <Upload className="size-5" />
         </div>
-        <p className="mt-4 text-[17px] font-semibold tracking-tight text-ink">{busy ?? "Drop dhdl.xvg files or a run folder"}</p>
-        <p className="mt-1 text-[13.5px] text-muted">.xvg and .xvg.gz · one file per λ window · legs are told apart by their states and folders</p>
+        <p className="mt-4 text-[17px] font-semibold tracking-tight text-ink">{busy ?? "Drop the files or a run folder"}</p>
+        <p className="mt-1 text-[13.5px] text-muted">dhdl.xvg · AMBER .out / .mdout · also .gz · legs are told apart by their states and folders</p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
           <Button variant="primary" icon={<Upload className="size-4" />} onClick={onFiles} disabled={busy !== null}>
             Choose files
@@ -52,7 +52,7 @@ export function Landing({ onFiles, onFolder, onSample, busy, error, dragging }: 
       <dl className="animate-fade-up mt-10 grid gap-x-8 gap-y-5 text-[13.5px] leading-relaxed [animation-delay:160ms] sm:grid-cols-3">
         <div>
           <dt className="font-semibold text-ink">Same numbers as alchemlyb</dt>
-          <dd className="mt-1 text-muted">Compared with alchemlyb 2.5 and pymbar 4 on 247 public GROMACS files: every ΔG agrees within 1e-9 kT.</dd>
+          <dd className="mt-1 text-muted">Compared with alchemlyb 2.5 and pymbar 4 on 247 GROMACS and 109 AMBER public files: every ΔG agrees within 1e-9 kT.</dd>
         </div>
         <div>
           <dt className="font-semibold text-ink">Your files stay here</dt>

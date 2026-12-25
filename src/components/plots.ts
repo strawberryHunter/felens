@@ -101,13 +101,13 @@ function wholeTicks(count: number, room: number): number[] {
 /** ΔG between neighbouring states: one dot with its error bar per estimator, between the two states. */
 export function stepPlot(points: StepPoint[], unit: EnergyUnit, decimals: number, theme: ChartTheme, available: number): Plot.PlotOptions {
   const present = ESTIMATORS.filter((name) => points.some((p) => p.estimator === name));
-  const states = Math.max(...points.map((p) => p.from)) + 2;
+  const states = Math.max(...points.map((p) => p.to)) + 1;
   const plotWidth = figureSize(available).width - MARGIN.left - MARGIN.right;
   // The dots of one step sit 12 px apart, closer where many steps share the axis.
   const apart = (Math.min(12, (plotWidth / (states - 1)) * 0.28) / plotWidth) * (states - 1);
   const rows = points.map((p) => ({
     ...p,
-    x: p.from + 0.5 + (present.indexOf(p.estimator) - (present.length - 1) / 2) * apart,
+    x: (p.from + p.to) / 2 + (present.indexOf(p.estimator) - (present.length - 1) / 2) * apart,
     color: theme.series[ESTIMATORS.indexOf(p.estimator)],
     title: `${p.estimator} · λ ${p.fromLambda} → ${p.toLambda}\n${formatEstimate({ deltaF: p.deltaG, dDeltaF: p.error }, decimals)} ${unit}`,
   }));
