@@ -1,24 +1,52 @@
-Reference: alchemlyb 2.5.0, pymbar 4.0.3, alchemtest 1.0.0. All differences are in kT.
+Reference: alchemlyb 2.5.0, pymbar 4.0.3, alchemtest 1.0.0. All differences are in kT, relative to max(1, |value|).
 
-| data set / leg | files | values read | not identical | largest rel. diff. read | TI ΔF / error | BAR ΔF / error | MBAR ΔF / error | MBAR overlap |
-|---|---|---|---|---|---|---|---|---|
-| ABFE / complex | 30 | 1231230 | 0 | 0 | 2.4e-15 / 8.3e-17 | 6.5e-15 / 7.8e-16 | 3.0e-14 / 3.0e-15 | 7.8e-15 |
-| ABFE / ligand | 20 | 560560 | 0 | 0 | 5.0e-15 / 9.7e-17 | 7.9e-15 / 4.3e-16 | 1.1e-13 / 1.4e-14 | 2.6e-14 |
-| benzene / Coulomb | 5 | 200050 | 0 | 0 | 1.1e-15 / 2.8e-17 | 4.5e-15 / 1.5e-16 | 8.9e-15 / 1.5e-16 | 3.4e-15 |
-| benzene / VDW | 16 | 1344336 | 0 | 0 | 1.6e-15 / 2.8e-17 | 5.7e-15 / 4.6e-16 | 1.5e-13 / 4.9e-15 | 2.0e-14 |
-| ethanol / Coulomb | 14 | 1470490 | 0 | 0 | 2.3e-15 / 1.4e-17 | 3.5e-15 / 7.7e-16 | 1.4e-14 / 1.3e-12 | 7.4e-15 |
-| ethanol / VDW | 13 | 1365455 | 0 | 0 | 4.2e-15 / 6.2e-17 | 6.2e-15 / 1.0e-15 | 3.9e-13 / 1.3e-13 | 1.5e-14 |
-| expanded_ensemble_case_1 / AllStates | 1 | 1746570 | 0 | 0 | 6.1e-15 / 5.6e-17 | 5.2e-15 / 2.3e-16 | 3.7e-12 / 2.6e-13 | 1.9e-12 |
-| expanded_ensemble_case_2 / AllStates | 2 | 1744596 | 0 | 0 | 7.5e-15 / 5.6e-17 | 4.9e-15 / 2.2e-16 | 2.4e-12 / 5.1e-13 | 3.0e-12 |
-| expanded_ensemble_case_3 / AllStates | 32 | 2826390 | 0 | 0 | 4.7e-15 / 4.2e-17 | 4.0e-15 / 2.2e-16 | 3.0e-12 / 4.7e-13 | 3.1e-12 |
-| water_particle_with_potential_energy / AllStates | 38 | 940424 | 0 | 0 | 2.1e-15 / 2.1e-17 | 1.5e-14 / 9.2e-16 | 1.6e-14 / 3.3e-16 | 9.7e-17 |
-| water_particle_with_total_energy / AllStates | 38 | 940424 | 0 | 0 | 2.2e-15 / 2.8e-17 | 9.9e-15 / 1.3e-15 | 1.7e-14 / 6.4e-15 | 7.0e-14 |
-| water_particle_without_energy / AllStates | 38 | 940424 | 0 | 0 | 1.7e-15 / 2.8e-17 | 3.3e-15 / 3.7e-15 | 6.6e-14 / 9.4e-16 | 1.9e-15 |
+Reading and the estimators on all rows. The estimator cells give the largest difference of ΔF / of its error (/ of the MBAR overlap matrix) over all pairs of states.
+
+| data set / leg | files | values read | not identical | TI | BAR | MBAR |
+|---|---|---|---|---|---|---|
+| ABFE / complex | 30 | 1231230 | 0 | 2.4e-15 / 8.3e-17 | 6.5e-15 / 7.8e-16 | 3.0e-14 / 3.0e-15 / 7.8e-15 |
+| ABFE / ligand | 20 | 560560 | 0 | 5.0e-15 / 9.7e-17 | 7.9e-15 / 4.3e-16 | 1.1e-13 / 1.4e-14 / 2.6e-14 |
+| benzene / Coulomb | 5 | 200050 | 0 | 1.1e-15 / 2.8e-17 | 4.5e-15 / 1.5e-16 | 8.9e-15 / 1.5e-16 / 3.4e-15 |
+| benzene / VDW | 16 | 1344336 | 0 | 1.6e-15 / 2.8e-17 | 5.7e-15 / 4.6e-16 | 1.5e-13 / 4.9e-15 / 2.0e-14 |
+| ethanol / Coulomb | 14 | 1470490 | 0 | 2.3e-15 / 1.4e-17 | 3.5e-15 / 7.7e-16 | 1.4e-14 / 1.3e-12 / 7.4e-15 |
+| ethanol / VDW | 13 | 1365455 | 0 | 4.2e-15 / 6.2e-17 | 6.2e-15 / 1.0e-15 | 3.9e-13 / 1.3e-13 / 1.5e-14 |
+| expanded_ensemble_case_1 / AllStates | 1 | 1746570 | 0 | 6.1e-15 / 5.6e-17 | 5.2e-15 / 2.3e-16 | 3.7e-12 / 2.6e-13 / 1.9e-12 |
+| expanded_ensemble_case_2 / AllStates | 2 | 1744596 | 0 | 7.5e-15 / 5.6e-17 | 4.9e-15 / 2.2e-16 | 2.4e-12 / 5.1e-13 / 3.0e-12 |
+| expanded_ensemble_case_3 / AllStates | 32 | 2826390 | 0 | 4.7e-15 / 4.2e-17 | 4.0e-15 / 2.2e-16 | 3.0e-12 / 4.7e-13 / 3.1e-12 |
+| water_particle_with_potential_energy / AllStates | 38 | 940424 | 0 | 2.1e-15 / 2.1e-17 | 1.5e-14 / 9.2e-16 | 1.6e-14 / 3.3e-16 / 9.7e-17 |
+| water_particle_with_total_energy / AllStates | 38 | 940424 | 0 | 2.2e-15 / 2.8e-17 | 9.9e-15 / 1.3e-15 | 1.7e-14 / 6.4e-15 / 7.0e-14 |
+| water_particle_without_energy / AllStates | 38 | 940424 | 0 | 1.7e-15 / 2.8e-17 | 3.3e-15 / 3.7e-15 | 6.6e-14 / 9.4e-16 / 1.9e-15 |
 
 Total: 247 files, 15310949 values read and compared, 0 not bit-identical, largest relative difference 0.
-Limits: values read 1e-12 (relative); ΔF and errors TI 1e-10, BAR 1e-8, MBAR 1e-8 kT relative to max(1, |value|).
+
+Decorrelation and convergence. "Rows kept" counts the files whose kept rows are the same rows as in alchemlyb. Convergence gives the largest difference over the 10 forward and 10 backward values and their errors, for TI / BAR / MBAR.
+
+| data set / leg | rows kept, dH/dλ | rows kept, u_nk | rows kept with burn-in removal | TI on kept rows | BAR on kept rows | MBAR on kept rows | convergence |
+|---|---|---|---|---|---|---|---|
+| ABFE / complex | 30 of 30 | 30 of 30 | 60 of 60 | 7.6e-16 / 5.6e-17 | 2.2e-15 / 6.2e-16 | 2.5e-14 / 3.2e-15 / 3.2e-15 | 5.9e-16 / 5.9e-16 / 1.1e-14 |
+| ABFE / ligand | 20 of 20 | 20 of 20 | 40 of 40 | 3.6e-15 / 6.9e-17 | 4.4e-15 / 4.9e-16 | 1.8e-13 / 3.3e-14 / 2.5e-14 | 8.2e-16 / 1.1e-15 / 4.9e-14 |
+| benzene / Coulomb | 5 of 5 | 5 of 5 | 10 of 10 | 1.8e-15 / 2.8e-17 | 4.2e-15 / 2.5e-16 | 3.9e-15 / 8.7e-17 / 2.2e-15 | 1.0e-15 / 3.2e-15 / 5.0e-15 |
+| benzene / VDW | 16 of 16 | 16 of 16 | 32 of 32 | 1.6e-15 / 2.8e-17 | 1.5e-14 / 4.6e-16 | 1.3e-13 / 3.1e-15 / 1.6e-14 | 1.6e-15 / 6.1e-15 / 1.6e-13 |
+| ethanol / Coulomb | 14 of 14 | 14 of 14 | 28 of 28 | 1.3e-15 / 1.7e-17 | 9.1e-15 / 3.5e-15 | alchemlyb failed | 8.4e-16 / 1.0e-15 / alchemlyb failed |
+| ethanol / VDW | 13 of 13 | 13 of 13 | 26 of 26 | 2.4e-15 / 4.2e-17 | 9.0e-15 / 6.2e-15 | alchemlyb failed | 2.4e-15 / 5.2e-15 / alchemlyb failed |
+| expanded_ensemble_case_1 / AllStates | 1 of 1 | 1 of 1 | 0 of 0 | 1.1e-15 / 2.2e-16 | both refuse | alchemlyb failed | both refuse / both refuse / both refuse |
+| expanded_ensemble_case_2 / AllStates | 2 of 2 | 2 of 2 | 0 of 0 | 6.0e-16 / 3.6e-16 | both refuse | alchemlyb failed | both refuse / both refuse / both refuse |
+| expanded_ensemble_case_3 / AllStates | 32 of 32 | 32 of 32 | 64 of 64 | 4.1e-15 / 6.9e-17 | 2.2e-15 / 4.1e-16 | 3.7e-12 / 9.5e-13 / 3.2e-12 | 7.4e-16 / 3.7e-16 / 1.8e-12 |
+| water_particle_with_potential_energy / AllStates | 38 of 38 | 38 of 38 | 76 of 76 | 1.7e-15 / 2.8e-17 | 5.6e-15 / 5.9e-16 | 1.3e-14 / 8.4e-16 / 3.9e-16 | 4.5e-16 / 1.4e-15 / 8.4e-14 |
+| water_particle_with_total_energy / AllStates | 38 of 38 | 38 of 38 | 76 of 76 | 1.1e-15 / 2.8e-17 | 8.9e-15 / 1.1e-15 | 1.3e-14 / 1.0e-15 / 2.5e-16 | 4.6e-16 / 6.1e-16 / 3.2e-14 |
+| water_particle_without_energy / AllStates | 38 of 38 | 38 of 38 | 76 of 76 | 3.2e-15 / 2.8e-17 | 3.7e-15 / 1.8e-15 | 2.3e-14 / 9.0e-16 / 2.2e-15 | 3.1e-16 / 7.7e-16 / 6.4e-15 |
+
+Total: the kept rows are the same in 982 of 982 decorrelations.
+Limits: values read 1e-12 (relative); ΔF and errors TI 1e-10, BAR 1e-8, MBAR 1e-8 kT.
 
 Notes on the reference:
 - ethanol / Coulomb MBAR: alchemlyb MBAR() with its default start from BAR raised IndexingError: Too many indexers; the reference is MBAR(initial_f_k=None)
+- ethanol / Coulomb MBAR on kept rows: alchemlyb raised IndexingError: Too many indexers; FELens gave a result that could not be compared
+- ethanol / Coulomb convergence MBAR: alchemlyb raised IndexingError: Too many indexers; FELens gave a result that could not be compared
 - ethanol / VDW MBAR: alchemlyb MBAR() with its default start from BAR raised IndexingError: Too many indexers; the reference is MBAR(initial_f_k=None)
+- ethanol / VDW MBAR on kept rows: alchemlyb raised IndexingError: Too many indexers; FELens gave a result that could not be compared
+- ethanol / VDW convergence MBAR: alchemlyb raised IndexingError: Too many indexers; FELens gave a result that could not be compared
+- expanded_ensemble_case_1 / AllStates MBAR on kept rows: alchemlyb raised ValueError: Shape of passed values is (20, 20), indices imply (24, 24); FELens gave a result that could not be compared
+- expanded_ensemble_case_2 / AllStates MBAR on kept rows: alchemlyb raised ValueError: Shape of passed values is (10, 10), indices imply (16, 16); FELens gave a result that could not be compared
+
 No difference above the limits.

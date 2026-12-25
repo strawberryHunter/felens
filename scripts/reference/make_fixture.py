@@ -14,8 +14,10 @@ import tempfile
 import alchemlyb
 import pymbar
 import alchemtest
+from alchemlyb.convergence import forward_backward_convergence
 from alchemlyb.estimators import BAR, MBAR, TI
 from alchemlyb.parsing import gmx
+from alchemlyb.preprocessing import decorrelate_dhdl, decorrelate_u_nk
 from alchemtest.gmx import load_benzene
 
 ROWS = 251
@@ -72,5 +74,25 @@ expected = {
         "overlap": nan_to_none(mbar.overlap_matrix),
     },
 }
+
+
+def kept(df):
+    return [float(t) for t in df.index.get_level_values("time")]
+
+
+def convergence(frames, estimator):
+    df = forward_backward_convergence(frames, estimator, num=5)
+    return {key: [None if x != x else float(x) for x in df[key].values] for key in ("Forward", "Forward_Error", "Backward", "Backward_Error")}
+
+
+# Times (ps) of the rows the decorrelation keeps in every window, without and with burn-in removal.
+expected["decorrelated"] = {
+    "dhdl": [kept(decorrelate_dhdl(df)) for df in dhdls],
+    "dhdl_burnin": [kept(decorrelate_dhdl(df, remove_burnin=True)) for df in dhdls],
+    "unk": [kept(decorrelate_u_nk(df)) for df in unks],
+    "unk_burnin": [kept(decorrelate_u_nk(df, remove_burnin=True)) for df in unks],
+}
+# Forward and backward convergence in fifths (kT).
+expected["convergence_fifths"] = {"TI": convergence(dhdls, "TI"), "BAR": convergence(unks, "BAR"), "MBAR": convergence(unks, "MBAR")}
 (out / "expected.json").write_text(json.dumps(expected, indent=1) + "\n")
 print("wrote", out, "TI/BAR/MBAR dF(0,1) =", ti.delta_f_.values[0, -1], bar.delta_f_.values[0, -1], mbar.delta_f_.values[0, -1], "kT")

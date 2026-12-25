@@ -30,8 +30,10 @@ import numpy as np
 import alchemlyb
 import alchemtest
 import pymbar
+from alchemlyb.convergence import forward_backward_convergence
 from alchemlyb.estimators import BAR, MBAR, TI
 from alchemlyb.parsing import gmx
+from alchemlyb.preprocessing import decorrelate_dhdl, decorrelate_u_nk
 from alchemtest import gmx as data
 
 DATA_SETS = {
@@ -48,6 +50,29 @@ DATA_SETS = {
 
 # Temperature in K for files whose subtitle does not state it.
 FALLBACK_TEMPERATURE = 300.0
+
+
+# Equilibration detection tries every row as a start, which takes very long on long files.
+BURNIN_ROW_LIMIT = 6000
+
+
+def kept_times(name, thin):
+    """Times (ps) of the rows a decorrelation keeps, or the error it raised."""
+    try:
+        df = thin()
+    except Exception as error:  # recorded: the comparison reports it
+        print(f"      {name}: alchemlyb raised {type(error).__name__}: {error}", flush=True)
+        return None, {"error": f"{type(error).__name__}: {error}"}
+    return df, {"times": [float(t) for t in df.index.get_level_values("time")]}
+
+
+def convergence_result(name, run):
+    try:
+        df = run()
+    except Exception as error:  # recorded: the comparison reports it
+        print(f"      convergence {name}: alchemlyb raised {type(error).__name__}: {error}", flush=True)
+        return {"error": f"{type(error).__name__}: {error}"}
+    return {key: as_lists(df[key].values) for key in ("Forward", "Forward_Error", "Backward", "Backward_Error", "data_fraction")}
 
 
 def read_text(path):
@@ -102,6 +127,19 @@ def estimator_result(name, fit):
     return out
 
 
+def mbar_result(unk):
+    """MBAR with the defaults of alchemlyb; when its start from BAR fails, MBAR started from zero."""
+    first = estimator_result("MBAR", lambda: MBAR().fit(unk))
+    if "error" not in first:
+        return first
+    # The start from BAR fails when some states of the files have no samples.
+    retry = estimator_result("MBAR", lambda: MBAR(initial_f_k=None).fit(unk))
+    if "error" in retry:
+        return first
+    retry["note"] = f"alchemlyb MBAR() with its default start from BAR raised {first['error']}; the reference is MBAR(initial_f_k=None)"
+    return retry
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -123,6 +161,8 @@ def main():
             files = []
             dhdls = []
             unks = []
+            thin_dhdls = []
+            thin_unks = []
             for i, path in enumerate(paths):
                 text = read_text(path)
                 (in_dir / f"{i}.xvg").write_text(text)
@@ -150,6 +190,13 @@ def main():
                         "index": f"values/{set_name}/{leg}/{i}.{kind}.index.f64",
                     }
                     (dhdls if kind == "dhdl" else unks).append(df)
+                    # Rows kept by the decorrelation, without and with removal of the burn-in.
+                    thin = decorrelate_dhdl if kind == "dhdl" else decorrelate_u_nk
+                    thinned, entry[kind]["decorrelated"] = kept_times(f"file {i} {kind}", lambda: thin(df, remove_burnin=False))
+                    if thinned is not None:
+                        (thin_dhdls if kind == "dhdl" else thin_unks).append(thinned)
+                    if len(df) <= BURNIN_ROW_LIMIT:
+                        _, entry[kind]["decorrelated_burnin"] = kept_times(f"file {i} {kind} burn-in", lambda: thin(df, remove_burnin=True))
                 files.append(entry)
 
             result = {"set": set_name, "leg": leg, "files": files, "estimators": {}}
@@ -159,14 +206,23 @@ def main():
             if len(unks) == len(paths):
                 unk_all = alchemlyb.concat(unks)
                 result["estimators"]["BAR"] = estimator_result("BAR", lambda: BAR().fit(unk_all))
-                result["estimators"]["MBAR"] = estimator_result("MBAR", lambda: MBAR().fit(unk_all))
-                first = result["estimators"]["MBAR"]
-                if "error" in first:
-                    # The default start from BAR fails when the files list states without samples.
-                    retry = estimator_result("MBAR", lambda: MBAR(initial_f_k=None).fit(unk_all))
-                    if "error" not in retry:
-                        retry["note"] = f"alchemlyb MBAR() with its default start from BAR raised {first['error']}; the reference is MBAR(initial_f_k=None)"
-                        result["estimators"]["MBAR"] = retry
+                result["estimators"]["MBAR"] = mbar_result(unk_all)
+            # The same estimators on the decorrelated rows (alchemlyb defaults, no burn-in removal).
+            result["estimators_decorrelated"] = {}
+            if len(thin_dhdls) == len(paths):
+                thin_dhdl_all = alchemlyb.concat(thin_dhdls)
+                result["estimators_decorrelated"]["TI"] = estimator_result("TI", lambda: TI().fit(thin_dhdl_all))
+            if len(thin_unks) == len(paths):
+                thin_unk_all = alchemlyb.concat(thin_unks)
+                result["estimators_decorrelated"]["BAR"] = estimator_result("BAR", lambda: BAR().fit(thin_unk_all))
+                result["estimators_decorrelated"]["MBAR"] = mbar_result(thin_unk_all)
+            # Forward and backward convergence on all rows, in tenths.
+            result["convergence"] = {}
+            if len(dhdls) == len(paths):
+                result["convergence"]["TI"] = convergence_result("TI", lambda: forward_backward_convergence(dhdls, "TI"))
+            if len(unks) == len(paths):
+                result["convergence"]["BAR"] = convergence_result("BAR", lambda: forward_backward_convergence(unks, "BAR"))
+                result["convergence"]["MBAR"] = convergence_result("MBAR", lambda: forward_backward_convergence(unks, "MBAR"))
             for name, est in result["estimators"].items():
                 if "error" not in est:
                     print(f"      {name}: dF(first,last) = {est['delta_f'][0][-1]} kT, {est['seconds']} s", flush=True)

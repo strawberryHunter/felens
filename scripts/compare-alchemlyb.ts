@@ -5,25 +5,37 @@
  *   2. npm run compare-alchemlyb -- validation/reference [--write validation/alchemlyb-gromacs.md]
  *
  * Step 1 writes the input files and what alchemlyb reads and computes from them. This script
- * reads the same input files with the FELens reader, compares every number of the dH/dλ and
- * u_nk tables (kT), and then compares the free energy matrices of TI, BAR and MBAR, their
- * errors and the MBAR overlap matrix (kT). It exits with code 1 when a difference is above the
- * limits below.
+ * reads the same input files with the FELens reader and compares, all in kT:
+ *   - every number of the dH/dλ and u_nk tables, the times (ps) and the λ values of the rows;
+ *   - the free energy matrices of TI, BAR and MBAR, their errors and the MBAR overlap matrix;
+ *   - the rows kept by the decorrelation, without and with removal of the burn-in;
+ *   - the estimators on the kept rows;
+ *   - the forward and backward convergence in tenths.
+ * It exits with code 1 when a difference is above the limits below.
  */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { barEstimate } from "../src/lib/bar";
+import { forwardBackward, type EstimatorName } from "../src/lib/convergence";
 import { toReducedPotentials, toTiGroups } from "../src/lib/dataset";
 import { parseGmxDhdl } from "../src/lib/gmxDhdl";
 import { mbarEstimate } from "../src/lib/mbar";
+import { decorrelate } from "../src/lib/preprocess";
 import { tiEstimate } from "../src/lib/ti";
-import type { AlchemData } from "../src/lib/types";
+import type { AlchemData, FreeEnergyMatrix } from "../src/lib/types";
 
 /** Largest relative difference allowed for a value read from a file (kT). */
 const READ_LIMIT = 1e-12;
 /** Largest difference allowed for a free energy difference or its error, in kT, relative to max(1, |value|). */
-const ESTIMATE_LIMIT: Record<string, number> = { TI: 1e-10, BAR: 1e-8, MBAR: 1e-8 };
+const ESTIMATE_LIMIT: Record<EstimatorName, number> = { TI: 1e-10, BAR: 1e-8, MBAR: 1e-8 };
+/** alchemlyb replaces an MBAR error above this (kT) by a bootstrap error, which has no fixed value. */
+const BOOTSTRAP_ABOVE = 3;
+const ESTIMATORS: EstimatorName[] = ["TI", "BAR", "MBAR"];
 
+interface KeptRef {
+  times?: number[];
+  error?: string;
+}
 interface TableRef {
   shape: [number, number];
   columns: (string | number[])[];
@@ -31,6 +43,8 @@ interface TableRef {
   values: string;
   index: string;
   error?: string;
+  decorrelated?: KeptRef;
+  decorrelated_burnin?: KeptRef;
 }
 interface FileRef {
   input: string;
@@ -46,17 +60,24 @@ interface EstimatorRef {
   delta_f: (number | null)[][];
   d_delta_f: (number | null)[][];
   overlap?: (number | null)[][];
-  theta?: (number | null)[][];
-  means?: (number | null)[][];
   seconds: number;
   /** Set when the reference was not computed with the default settings of alchemlyb. */
   note?: string;
+}
+interface ConvergenceRef {
+  error?: string;
+  Forward: (number | null)[];
+  Forward_Error: (number | null)[];
+  Backward: (number | null)[];
+  Backward_Error: (number | null)[];
 }
 interface LegRef {
   set: string;
   leg: string;
   files: FileRef[];
-  estimators: Record<string, EstimatorRef>;
+  estimators: Partial<Record<EstimatorName, EstimatorRef>>;
+  estimators_decorrelated?: Partial<Record<EstimatorName, EstimatorRef>>;
+  convergence?: Partial<Record<EstimatorName, ConvergenceRef>>;
 }
 
 function readF64(path: string): Float64Array {
@@ -67,56 +88,35 @@ function readF64(path: string): Float64Array {
 class Tally {
   count = 0;
   identical = 0;
-  maxAbs = 0;
   maxRel = 0;
-  mismatched = 0;
   add(ours: number, ref: number): void {
     this.count++;
-    if (Object.is(ours, ref) || ours === ref || (Number.isNaN(ours) && Number.isNaN(ref))) {
+    if (ours === ref || (Number.isNaN(ours) && Number.isNaN(ref))) {
       this.identical++;
       return;
     }
-    if (Number.isNaN(ours) !== Number.isNaN(ref)) {
-      this.mismatched++;
-      this.maxAbs = Infinity;
-      this.maxRel = Infinity;
-      return;
-    }
-    const abs = Math.abs(ours - ref);
-    const rel = abs / Math.max(Math.abs(ref), Number.MIN_VALUE);
-    if (abs > this.maxAbs) this.maxAbs = abs;
+    const rel = Number.isNaN(ours) || Number.isNaN(ref) ? Infinity : Math.abs(ours - ref) / Math.max(Math.abs(ref), Number.MIN_VALUE);
     if (rel > this.maxRel) this.maxRel = rel;
   }
   merge(other: Tally): void {
     this.count += other.count;
     this.identical += other.identical;
-    this.mismatched += other.mismatched;
-    this.maxAbs = Math.max(this.maxAbs, other.maxAbs);
     this.maxRel = Math.max(this.maxRel, other.maxRel);
   }
 }
 
-/** Largest difference of two matrices relative to max(1, |reference|); NaN must match NaN. */
-function matrixDifference(ours: number[][], ref: (number | null)[][]): { max: number; shape: boolean } {
-  if (ours.length !== ref.length || ours.some((row, i) => row.length !== ref[i].length)) return { max: Infinity, shape: false };
+/** Difference of two numbers relative to max(1, |reference|); null in the reference stands for NaN. */
+function difference(ours: number, ref: number | null): number {
+  if (ref === null) return Number.isFinite(ours) ? Infinity : 0;
+  if (!Number.isFinite(ours)) return Infinity;
+  return Math.abs(ours - ref) / Math.max(1, Math.abs(ref));
+}
+
+function matrixDifference(ours: number[][], ref: (number | null)[][]): number {
+  if (ours.length !== ref.length || ours.some((row, i) => row.length !== ref[i].length)) return Infinity;
   let max = 0;
-  for (let i = 0; i < ours.length; i++) {
-    for (let j = 0; j < ours[i].length; j++) {
-      const r = ref[i][j];
-      const o = ours[i][j];
-      if (r === null) {
-        if (Number.isFinite(o)) max = Infinity;
-        continue;
-      }
-      if (!Number.isFinite(o)) {
-        max = Infinity;
-        continue;
-      }
-      const d = Math.abs(o - r) / Math.max(1, Math.abs(r));
-      if (d > max) max = d;
-    }
-  }
-  return { max, shape: true };
+  for (let i = 0; i < ours.length; i++) for (let j = 0; j < ours[i].length; j++) max = Math.max(max, difference(ours[i][j], ref[i][j]));
+  return max;
 }
 
 function fmt(x: number): string {
@@ -138,24 +138,19 @@ const legFiles = readdirSync(refDir)
   .filter((name) => name.endsWith(".json") && name !== "versions.json")
   .sort();
 
-const lines: string[] = [];
 const failures: string[] = [];
 const notes: string[] = [];
+const readRows: string[] = [];
+const thinRows: string[] = [];
 const readTotal = new Tally();
 let filesTotal = 0;
-const out = (line: string) => {
-  lines.push(line);
-  console.log(line);
-};
-
-out(`Reference: alchemlyb ${versions.alchemlyb}, pymbar ${versions.pymbar}, alchemtest ${versions.alchemtest}. All differences are in kT.`);
-out("");
-out("| data set / leg | files | values read | not identical | largest rel. diff. read | TI ΔF / error | BAR ΔF / error | MBAR ΔF / error | MBAR overlap |");
-out("|---|---|---|---|---|---|---|---|---|");
+let keptCompared = 0;
+let keptEqual = 0;
 
 for (const legFile of legFiles) {
   const leg = JSON.parse(readFileSync(join(refDir, legFile), "utf8")) as LegRef;
   const label = `${leg.set} / ${leg.leg}`;
+  console.error(`comparing ${label} ...`);
   const tally = new Tally();
   const windows: AlchemData[] = [];
   let readProblem = false;
@@ -200,7 +195,6 @@ for (const legFile of legFiles) {
         }
         for (let c = 1; c < nIndex; c++) tally.add(state[c - 1], index[r * nIndex + c]);
       }
-      // The states of the u_nk columns.
       if (kind === "unk") {
         const refStates = ref.columns as number[][];
         if (refStates.length !== w.evalStates.length || refStates.some((s, k) => s.length !== w.evalStates[k].length || s.some((x, j) => x !== w.evalStates[k][j]))) {
@@ -214,69 +208,171 @@ for (const legFile of legFiles) {
   readTotal.merge(tally);
   if (tally.maxRel > READ_LIMIT) failures.push(`${label}: a value read differs by ${fmt(tally.maxRel)} (relative), limit ${READ_LIMIT}`);
 
-  const cells: Record<string, string> = { TI: "not run", BAR: "not run", MBAR: "not run", overlap: "not run" };
-  if (!readProblem) {
-    const run = <T extends { deltaF: number[][]; dDeltaF: number[][]; states: number[][] }>(name: string, compute: () => T): T | null => {
-      const ref = leg.estimators[name];
-      if (!ref) {
-        cells[name] = "no reference";
-        return null;
-      }
-      let ours: T;
-      try {
-        ours = compute();
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (ref.error) {
-          cells[name] = "both refuse";
-          return null;
+  /** Runs one estimator and compares its matrices with the reference; returns the table cell. */
+  const compareEstimator = (name: EstimatorName, what: string, ref: EstimatorRef | undefined, compute: () => FreeEnergyMatrix & { overlap?: number[][]; converged?: boolean }): string => {
+    if (!ref) return "no reference";
+    let ours: ReturnType<typeof compute>;
+    try {
+      ours = compute();
+    } catch (error) {
+      if (ref.error) return "both refuse";
+      failures.push(`${label} ${name}${what}: FELens raised: ${error instanceof Error ? error.message : String(error)}`);
+      return "FELENS FAILED";
+    }
+    if (ref.error) {
+      notes.push(`${label} ${name}${what}: alchemlyb raised ${ref.error}; FELens gave a result that could not be compared`);
+      return "alchemlyb failed";
+    }
+    if (ref.note) notes.push(`${label} ${name}${what}: ${ref.note}`);
+    const statesMatch = ours.states.length === ref.states.length && ours.states.every((s, k) => s.length === ref.states[k].length && s.every((x, j) => x === ref.states[k][j]));
+    if (!statesMatch) failures.push(`${label} ${name}${what}: the states differ from the reference`);
+    const dF = matrixDifference(ours.deltaF, ref.delta_f);
+    const ddF = matrixDifference(ours.dDeltaF, ref.d_delta_f);
+    let worst = Math.max(dF, ddF);
+    let cell = `${fmt(dF)} / ${fmt(ddF)}`;
+    if (ref.overlap && ours.overlap) {
+      const overlap = matrixDifference(ours.overlap, ref.overlap);
+      worst = Math.max(worst, overlap);
+      cell += ` / ${fmt(overlap)}`;
+    }
+    if (ours.converged === false) failures.push(`${label} ${name}${what}: FELens did not converge`);
+    if (!(worst <= ESTIMATE_LIMIT[name])) failures.push(`${label} ${name}${what}: differs by ${cell} kT (limit ${ESTIMATE_LIMIT[name]})`);
+    return cell;
+  };
+
+  const cells: Record<string, string> = {};
+  if (readProblem) {
+    for (const name of ESTIMATORS) cells[name] = "not run";
+  } else {
+    cells.TI = compareEstimator("TI", "", leg.estimators.TI, () => tiEstimate(toTiGroups(windows)));
+    cells.BAR = compareEstimator("BAR", "", leg.estimators.BAR, () => barEstimate(toReducedPotentials(windows)));
+    cells.MBAR = compareEstimator("MBAR", "", leg.estimators.MBAR, () => mbarEstimate(toReducedPotentials(windows)));
+  }
+  readRows.push(`| ${label} | ${leg.files.length} | ${tally.count} | ${tally.count - tally.identical} | ${cells.TI} | ${cells.BAR} | ${cells.MBAR} |`);
+  if (readProblem) continue;
+
+  // Decorrelation: the rows kept, as times in ps.
+  const kept = { dhdl: [0, 0], unk: [0, 0], burnin: [0, 0] };
+  const thinned: Record<"dhdl" | "unk", AlchemData[]> = { dhdl: [], unk: [] };
+  let thinProblem = false;
+  for (const [i, file] of leg.files.entries()) {
+    for (const kind of ["dhdl", "unk"] as const) {
+      const lib = kind === "dhdl" ? "dhdl" : "uNk";
+      for (const removeBurnin of [false, true]) {
+        const ref = removeBurnin ? file[kind].decorrelated_burnin : file[kind].decorrelated;
+        if (!ref) continue;
+        const counter = removeBurnin ? kept.burnin : kept[kind];
+        let oursTimes: number[] | null = null;
+        let oursError = "";
+        try {
+          const result = decorrelate(windows[i], lib, { removeBurnin });
+          oursTimes = Array.from(result.data.time);
+          if (!removeBurnin) thinned[kind].push(result.data);
+        } catch (error) {
+          oursError = error instanceof Error ? error.message : String(error);
         }
-        cells[name] = "FELENS FAILED";
-        failures.push(`${label} ${name}: FELens raised: ${message}`);
-        return null;
+        if (ref.error || !ref.times) {
+          if (oursTimes) notes.push(`${label} file ${i} ${kind}${removeBurnin ? " with burn-in removal" : ""}: alchemlyb raised ${ref.error}; FELens kept ${oursTimes.length} rows`);
+          continue;
+        }
+        counter[1]++;
+        keptCompared++;
+        if (!oursTimes) {
+          failures.push(`${label} file ${i} ${kind}: FELens could not decorrelate: ${oursError}`);
+          thinProblem = true;
+          continue;
+        }
+        const equal = oursTimes.length === ref.times.length && oursTimes.every((t, k) => t === ref.times![k]);
+        if (equal) {
+          counter[0]++;
+          keptEqual++;
+        } else {
+          failures.push(`${label} file ${i} ${kind}${removeBurnin ? " with burn-in removal" : ""}: FELens keeps ${oursTimes.length} rows, alchemlyb ${ref.times.length}${oursTimes.length === ref.times.length ? " (other rows)" : ""}`);
+        }
       }
-      if (ref.error) {
-        cells[name] = "alchemlyb failed";
-        failures.push(`${label} ${name}: alchemlyb raised ${ref.error}, FELens gave ΔF = ${ours.deltaF[0][ours.deltaF.length - 1]} kT`);
-        return ours;
-      }
-      if (ref.note) notes.push(`${label} ${name}: ${ref.note}`);
-      const statesMatch = ours.states.length === ref.states.length && ours.states.every((s, k) => s.length === ref.states[k].length && s.every((x, j) => x === ref.states[k][j]));
-      const dF = matrixDifference(ours.deltaF, ref.delta_f);
-      const ddF = matrixDifference(ours.dDeltaF, ref.d_delta_f);
-      cells[name] = `${fmt(dF.max)} / ${fmt(ddF.max)}`;
-      if (!statesMatch) failures.push(`${label} ${name}: the states differ from the reference`);
-      if (!(dF.max <= ESTIMATE_LIMIT[name]) || !(ddF.max <= ESTIMATE_LIMIT[name])) failures.push(`${label} ${name}: ΔF differs by ${fmt(dF.max)}, its error by ${fmt(ddF.max)} kT (limit ${ESTIMATE_LIMIT[name]})`);
-      return ours;
-    };
-    run("TI", () => tiEstimate(toTiGroups(windows)));
-    run("BAR", () => barEstimate(toReducedPotentials(windows)));
-    const mbar = run("MBAR", () => mbarEstimate(toReducedPotentials(windows)));
-    const refMbar = leg.estimators.MBAR;
-    if (mbar && refMbar && !refMbar.error && refMbar.overlap) {
-      const overlap = matrixDifference(mbar.overlap, refMbar.overlap);
-      cells.overlap = fmt(overlap.max);
-      if (!(overlap.max <= ESTIMATE_LIMIT.MBAR)) failures.push(`${label} MBAR: the overlap matrix differs by ${fmt(overlap.max)} (limit ${ESTIMATE_LIMIT.MBAR})`);
-      if (!mbar.converged) failures.push(`${label} MBAR: FELens did not converge`);
     }
   }
-  out(`| ${label} | ${leg.files.length} | ${tally.count} | ${tally.count - tally.identical} | ${fmt(tally.maxRel)} | ${cells.TI} | ${cells.BAR} | ${cells.MBAR} | ${cells.overlap} |`);
+  const thinCells: Record<string, string> = {};
+  const refThin = leg.estimators_decorrelated ?? {};
+  if (thinProblem || thinned.dhdl.length !== windows.length || thinned.unk.length !== windows.length) {
+    for (const name of ESTIMATORS) thinCells[name] = "not run";
+  } else {
+    thinCells.TI = compareEstimator("TI", " on kept rows", refThin.TI, () => tiEstimate(toTiGroups(thinned.dhdl)));
+    thinCells.BAR = compareEstimator("BAR", " on kept rows", refThin.BAR, () => barEstimate(toReducedPotentials(thinned.unk)));
+    thinCells.MBAR = compareEstimator("MBAR", " on kept rows", refThin.MBAR, () => mbarEstimate(toReducedPotentials(thinned.unk)));
+  }
+
+  // Forward and backward convergence in tenths of every window.
+  const convCells: string[] = [];
+  for (const name of ESTIMATORS) {
+    const ref = leg.convergence?.[name];
+    if (!ref) {
+      convCells.push("no reference");
+      continue;
+    }
+    let ours: ReturnType<typeof forwardBackward>;
+    try {
+      ours = forwardBackward(windows, name);
+    } catch (error) {
+      if (ref.error) convCells.push("both refuse");
+      else {
+        convCells.push("FELENS FAILED");
+        failures.push(`${label} convergence ${name}: FELens raised: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      continue;
+    }
+    if (ref.error) {
+      convCells.push("alchemlyb failed");
+      notes.push(`${label} convergence ${name}: alchemlyb raised ${ref.error}; FELens gave a result that could not be compared`);
+      continue;
+    }
+    let worst = 0;
+    let bootstrapped = 0;
+    for (const [k, point] of ours.entries()) {
+      worst = Math.max(worst, difference(point.forward, ref.Forward[k]), difference(point.backward, ref.Backward[k]));
+      for (const [mine, theirs] of [[point.forwardError, ref.Forward_Error[k]], [point.backwardError, ref.Backward_Error[k]]] as [number, number | null][]) {
+        if (name === "MBAR" && mine > BOOTSTRAP_ABOVE) bootstrapped++;
+        else worst = Math.max(worst, difference(mine, theirs));
+      }
+    }
+    if (bootstrapped > 0) notes.push(`${label} convergence MBAR: ${bootstrapped} errors are above ${BOOTSTRAP_ABOVE} kT, where alchemlyb gives a bootstrap error instead; these errors were not compared`);
+    convCells.push(fmt(worst));
+    if (!(worst <= ESTIMATE_LIMIT[name])) failures.push(`${label} convergence ${name}: differs by ${fmt(worst)} kT (limit ${ESTIMATE_LIMIT[name]})`);
+  }
+  thinRows.push(`| ${label} | ${kept.dhdl[0]} of ${kept.dhdl[1]} | ${kept.unk[0]} of ${kept.unk[1]} | ${kept.burnin[0]} of ${kept.burnin[1]} | ${thinCells.TI} | ${thinCells.BAR} | ${thinCells.MBAR} | ${convCells.join(" / ")} |`);
 }
 
-out("");
-out(`Total: ${filesTotal} files, ${readTotal.count} values read and compared, ${readTotal.count - readTotal.identical} not bit-identical, largest relative difference ${fmt(readTotal.maxRel)}.`);
-out(`Limits: values read ${READ_LIMIT} (relative); ΔF and errors TI ${ESTIMATE_LIMIT.TI}, BAR ${ESTIMATE_LIMIT.BAR}, MBAR ${ESTIMATE_LIMIT.MBAR} kT relative to max(1, |value|).`);
+const lines: string[] = [];
+lines.push(`Reference: alchemlyb ${versions.alchemlyb}, pymbar ${versions.pymbar}, alchemtest ${versions.alchemtest}. All differences are in kT, relative to max(1, |value|).`);
+lines.push("");
+lines.push("Reading and the estimators on all rows. The estimator cells give the largest difference of ΔF / of its error (/ of the MBAR overlap matrix) over all pairs of states.");
+lines.push("");
+lines.push("| data set / leg | files | values read | not identical | TI | BAR | MBAR |");
+lines.push("|---|---|---|---|---|---|---|");
+lines.push(...readRows);
+lines.push("");
+lines.push(`Total: ${filesTotal} files, ${readTotal.count} values read and compared, ${readTotal.count - readTotal.identical} not bit-identical, largest relative difference ${fmt(readTotal.maxRel)}.`);
+lines.push("");
+lines.push("Decorrelation and convergence. \"Rows kept\" counts the files whose kept rows are the same rows as in alchemlyb. Convergence gives the largest difference over the 10 forward and 10 backward values and their errors, for TI / BAR / MBAR.");
+lines.push("");
+lines.push("| data set / leg | rows kept, dH/dλ | rows kept, u_nk | rows kept with burn-in removal | TI on kept rows | BAR on kept rows | MBAR on kept rows | convergence |");
+lines.push("|---|---|---|---|---|---|---|---|");
+lines.push(...thinRows);
+lines.push("");
+lines.push(`Total: the kept rows are the same in ${keptEqual} of ${keptCompared} decorrelations.`);
+lines.push(`Limits: values read ${READ_LIMIT} (relative); ΔF and errors TI ${ESTIMATE_LIMIT.TI}, BAR ${ESTIMATE_LIMIT.BAR}, MBAR ${ESTIMATE_LIMIT.MBAR} kT.`);
 if (notes.length > 0) {
-  out("");
-  out("Notes on the reference:");
-  for (const n of notes) out(`- ${n}`);
+  lines.push("");
+  lines.push("Notes on the reference:");
+  for (const n of notes) lines.push(`- ${n}`);
 }
+lines.push("");
 if (failures.length > 0) {
-  out("");
-  out(`${failures.length} ${failures.length === 1 ? "difference" : "differences"} above the limits or other problems:`);
-  for (const f of failures) out(`- ${f}`);
+  lines.push(`${failures.length} ${failures.length === 1 ? "difference" : "differences"} above the limits or other problems:`);
+  for (const f of failures) lines.push(`- ${f}`);
 } else {
-  out("No difference above the limits.");
+  lines.push("No difference above the limits.");
 }
+console.log(lines.join("\n"));
 if (writePath) writeFileSync(writePath, lines.join("\n") + "\n");
 process.exit(failures.length > 0 ? 1 : 0);
