@@ -225,5 +225,21 @@ describe("mbarEstimate", () => {
     expect(() => mbarEstimate(data, { initialF: [0, 1] })).toThrow(/starting free energies/);
     const broken = { ...data, u: data.u.map((col, k) => (k === 1 ? Float64Array.from(col, (x, n) => (n === 3 ? Number.NaN : x)) : col)) };
     expect(() => mbarEstimate(broken)).toThrow(/sample 4 at state 2/);
+    const below = { ...data, u: data.u.map((col, k) => (k === 1 ? Float64Array.from(col, (x, n) => (n === 3 ? -Infinity : x)) : col)) };
+    expect(() => mbarEstimate(below)).toThrow(/sample 4 at state 2 is -Infinity/);
+  });
+  it("gives a sample with an energy of +∞ no weight in that state, as pymbar does", () => {
+    // The first 20 samples of state 0 cannot occur in state 3: +∞ there, or an energy so large that exp(-u) is 0.
+    const data = harmonicOscillators(states, [500, 500, 500, 500], 41);
+    const withEnergy = (value: number) => ({ ...data, u: data.u.map((col, k) => (k === 3 ? Float64Array.from(col, (x, n) => (n < 20 ? value : x)) : col)) });
+    const infinite = mbarEstimate(withEnergy(Infinity));
+    const huge = mbarEstimate(withEnergy(1e6));
+    expect(infinite.converged).toBe(true);
+    expect(infinite.f.every(Number.isFinite)).toBe(true);
+    expect(infinite.dDeltaF.flat().every(Number.isFinite)).toBe(true);
+    for (let k = 0; k < 4; k++) expect(Math.abs(infinite.f[k] - huge.f[k])).toBeLessThan(1e-12);
+    expect(Math.abs(infinite.dDeltaF[0][3] - huge.dDeltaF[0][3])).toBeLessThan(1e-12);
+    // It is another answer than with the energies as they were.
+    expect(Math.abs(infinite.f[3] - mbarEstimate(data).f[3])).toBeGreaterThan(1e-6);
   });
 });

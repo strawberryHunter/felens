@@ -261,7 +261,9 @@ export function mbarEstimate(data: ReducedPotentials, options: MbarOptions = {})
   if (K === 0 || N === 0) throw new Error(`MBAR needs states and samples, got ${K} states and ${N} samples.`);
   if (data.u.some((row) => row.length !== N)) throw new Error("MBAR: every state must have a potential for every sample.");
   if (data.nK.length !== K || data.nK.reduce((a, b) => a + b, 0) !== N) throw new Error(`MBAR: the samples per state (${data.nK.join(", ")}) must add up to the number of samples (${N}).`);
-  for (let k = 0; k < K; k++) for (let n = 0; n < N; n++) if (!Number.isFinite(data.u[k][n])) throw new Error(`MBAR: the reduced potential of sample ${n + 1} at state ${k + 1} is not a finite number.`);
+  // An energy of +∞ is allowed, as in pymbar: the sample cannot occur in that state and gets no weight there.
+  // (AMBER prints stars for an energy too large for its field, which is read as +∞.)
+  for (let k = 0; k < K; k++) for (let n = 0; n < N; n++) if (Number.isNaN(data.u[k][n]) || data.u[k][n] === -Infinity) throw new Error(`MBAR: the reduced potential of sample ${n + 1} at state ${k + 1} is ${data.u[k][n]}.`);
   const sampled = data.nK.map((n, k) => (n > 0 ? k : -1)).filter((k) => k >= 0);
 
   // Starting point: BAR between neighbours (as alchemlyb), zeros when BAR cannot be used.
