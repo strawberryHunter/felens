@@ -23,6 +23,20 @@ Test data:
 | TYK2 ligand pair, complex leg, first 3 printed steps of one window (AMBER) | alchemtest 1.0.0, as above; data set of March 2023, dedicated to the public domain (CC0) | data set CC0 | `src/lib/__fixtures__/amber-tyk2/`, written by the same script |
 | One SPC water molecule decoupled in SPC water (GROMACS `.edr` with free-energy data): 6 windows, an expanded-ensemble run, a run with histograms and a run with a separate dhdl.xvg, 300 steps each, with the tables `gmx energy -odh` wrote from them | made for this project with GROMACS 2025.4 by `scripts/reference/make_edr_runs.py`; SPC water (Berendsen et al., 1981), starting box cut from the `spc216.gro` that ships with GROMACS | own runs | `src/lib/__fixtures__/gmx-edr/` |
 
+Packages in the built page (bundled by Vite, versions as in `package-lock.json`):
+
+| What | Copyright | Licence |
+|---|---|---|
+| React and React DOM 18.3.1 | Copyright (c) Facebook, Inc. and its affiliates | MIT |
+| Observable Plot 0.6.16, which draws the figures | Copyright 2020-2023 Observable, Inc. | ISC |
+| D3 7.9.0 | Copyright 2010-2023 Mike Bostock | ISC |
+| Lucide 0.460.0, the icons | Lucide Contributors 2022; portions Cole Bemis 2013-2022 as part of Feather (MIT) | ISC |
+| Inter 5.1.0 as packaged by Fontsource, the typeface | Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) | SIL Open Font License 1.1 |
+
+With the packages these depend on, the page is built from 49 packages: 35 under ISC, 10 under
+MIT, 2 under BSD-3-Clause, the typeface under OFL-1.1 and `robust-predicates` under the
+Unlicense. The licence text of each is in its folder under `node_modules` after `npm install`.
+
 The symmetric eigenvalue routine in `src/lib/numeric.ts` is the cyclic Jacobi scheme of
 Rutishauser (Numer. Math. 9, 1 (1966)), written anew.
 

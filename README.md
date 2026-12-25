@@ -5,6 +5,8 @@ of a GROMACS free-energy run, or the output files of an AMBER one, and get ΔG b
 with the overlap between states and the convergence next to the numbers. The files are read
 and the estimators run in the browser tab; nothing is uploaded and nothing has to be installed.
 
+**Live app:** https://strawberryhunter.github.io/felens/
+
 Status: early (0.3). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
 [What is missing](#what-is-missing).
 
@@ -154,11 +156,16 @@ fixtures are cut from the benzene, BACE and TYK2 data sets of
 copied), and the `.edr` test files are small runs made for this project. Details and licence
 texts: [THIRD_PARTY.md](THIRD_PARTY.md), [licenses/](licenses/).
 
-If you use the estimators, cite the methods: Shirts and Chodera, J. Chem. Phys. 129, 124105
-(2008) for MBAR; Bennett, J. Comput. Phys. 22, 245 (1976) for BAR; Klimovich, Shirts and Mobley,
-J. Comput. Aided Mol. Des. 29, 397 (2015) for the overlap and convergence checks; and alchemlyb
-(Wu et al., J. Open Source Softw. 9, 6934 (2024)), whose results FELens reproduces.
+## How to cite
+
+If FELens gave a number or a figure in your work, please cite it; GitHub's "Cite this
+repository" button reads [CITATION.cff](CITATION.cff). Cite the methods too: Shirts and
+Chodera, J. Chem. Phys. 129, 124105 (2008) for MBAR; Bennett, J. Comput. Phys. 22, 245 (1976)
+for BAR; Klimovich, Shirts and Mobley, J. Comput. Aided Mol. Des. 29, 397 (2015) for the
+overlap and convergence checks; and alchemlyb (Wu et al., J. Open Source Softw. 9, 6934
+(2024)), whose results FELens reproduces.
 
 ## Licence
 
-No licence has been chosen yet. Until one is added, the code is not licensed for reuse.
+[MIT](LICENSE). The licences of the work FELens builds on are in
+[THIRD_PARTY.md](THIRD_PARTY.md).
