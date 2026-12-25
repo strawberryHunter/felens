@@ -154,7 +154,7 @@ export function LegDetail({
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-1">
         <h2 className="text-[19px] font-semibold tracking-tight text-ink">{label}</h2>
         <p className="text-[13px] text-muted">
-          {states} states · {a.files.length} {a.files.length === 1 ? "file" : "windows"} · {a.temperature} K · λ: {a.lambdaNames.join(", ")}
+          {states > 0 ? `${states} states · ` : ""}{a.files.length} {a.files.length === 1 ? "file" : "windows"} · {a.temperature} K · λ: {a.lambdaNames.join(", ")}
         </p>
       </div>
 

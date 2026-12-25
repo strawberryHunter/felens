@@ -35,6 +35,26 @@ describe("Session", () => {
     expect(session.analyze("leg1", { thin: false, removeBurnin: false }).mbar!.nK).toEqual([251, 251, 251, 251, 251]);
   });
 
+  it("reads a window once when it is there as an .edr and as the dhdl.xvg written from it", () => {
+    const at = (path: string) => new URL(`./__fixtures__/gmx-edr/npt/${path}`, import.meta.url);
+    const edr = (i: number) => ({ name: "ener.edr", path: `npt/lambda_${i}/ener.edr`, text: "", bytes: new Uint8Array(readFileSync(at(`lambda_${i}/ener.edr`))) });
+    const xvg = (i: number) => ({ name: "dhdl.xvg", path: `npt/lambda_${i}/dhdl.xvg`, text: readFileSync(at(`lambda_${i}/dhdl.xvg`), "utf8") });
+    const session = new Session();
+    const loaded = session.load([edr(0), xvg(0), edr(1), edr(2)], false);
+    expect(loaded.legs.map((leg) => [leg.files, leg.rows])).toEqual([[3, 93]]);
+    expect(loaded.rejected).toEqual([
+      {
+        name: "ener.edr",
+        path: "npt/lambda_0/ener.edr",
+        reason: "Left out: the same window is read from dhdl.xvg in this folder, so that no sample counts twice.",
+      },
+    ]);
+    // The table of window 1 comes later: its energy file, already open, steps back.
+    const more = session.load([xvg(1)], true);
+    expect(more.legs.map((leg) => [leg.files, leg.rows])).toEqual([[3, 93]]);
+    expect(more.rejected.map((r) => r.path)).toEqual(["npt/lambda_0/ener.edr", "npt/lambda_1/ener.edr"]);
+  });
+
   it("fails loudly for a leg that is not open", () => {
     const session = new Session();
     session.load([source(0)], false);

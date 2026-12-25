@@ -60,20 +60,22 @@ export default function App() {
       setBusy(`Reading ${picked.length.toLocaleString("en-US")} ${picked.length === 1 ? "file" : "files"}…`);
       const input = await readPicked(picked);
       if (input.sources.length === 0) {
-        const why = input.rejected[0]?.reason ?? "GROMACS .xvg and AMBER .out / .mdout files are read, also gzipped.";
+        const why = input.rejected[0]?.reason ?? "GROMACS dhdl.xvg and .edr files and AMBER .out / .mdout files are read, also gzipped.";
         throw new Error(`${picked.length === 1 ? "The file" : `None of the ${picked.length} files`} could not be used. ${why}`);
       }
       const loaded = await client().load(input.sources, append);
       if (loaded.legs.length === 0) {
         const first = loaded.rejected[0];
-        throw new Error(`${input.sources.length === 1 ? "The file is not" : `None of the ${input.sources.length} files is`} the output of a free-energy run (GROMACS dhdl.xvg, AMBER output).${first ? ` ${first.name}: ${first.reason}` : ""}`);
+        throw new Error(`${input.sources.length === 1 ? "The file is not" : `None of the ${input.sources.length} files is`} the output of a free-energy run (GROMACS dhdl.xvg or .edr, AMBER output).${first ? ` ${first.name}: ${first.reason}` : ""}`);
       }
       inputRejected.current = append ? [...inputRejected.current, ...input.rejected] : input.rejected;
       inputIgnored.current = (append ? inputIgnored.current : 0) + input.ignored;
       setResults({});
       setConvergence({});
-      setRejected([...inputRejected.current, ...loaded.rejected]);
-      setIgnored(inputIgnored.current);
+      // Files that are fine but hold nothing for this analysis (energy files without free-energy data) are counted, not listed.
+      const unused = [...inputRejected.current, ...loaded.rejected];
+      setRejected(unused.filter((file) => !file.quiet));
+      setIgnored(inputIgnored.current + unused.filter((file) => file.quiet).length);
       setLegs(loaded.legs);
       setSelected((id) => (id && loaded.legs.some((leg) => leg.id === id) ? id : loaded.legs[0].id));
     } catch (failure) {
@@ -176,7 +178,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-bg text-ink">
       <TopBar theme={mode} onTheme={setMode} onFiles={() => fileInput.current?.click()} onFolder={() => folderInput.current?.click()} onHome={close} />
-      <input ref={fileInput} type="file" multiple accept=".xvg,.out,.mdout,.gz" hidden onChange={fromInput} />
+      <input ref={fileInput} type="file" multiple accept=".xvg,.edr,.out,.mdout,.gz" hidden onChange={fromInput} />
       <input ref={folderInput} type="file" hidden onChange={fromInput} {...({ webkitdirectory: "" } as Record<string, string>)} />
       {!hasLegs ? (
         <Landing

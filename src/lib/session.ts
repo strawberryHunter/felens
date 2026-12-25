@@ -1,4 +1,4 @@
-import { analyzePrepared, convergenceOfPrepared, groupLegs, parseFiles, prepareLeg, type AnalysisOptions, type Leg, type LegAnalysis, type ParsedFile, type Prepared, type RejectedFile, type SourceFile } from "./analysis";
+import { analyzePrepared, convergenceOfPrepared, groupLegs, parseFiles, prepareLeg, repeatedInXvg, type AnalysisOptions, type Leg, type LegAnalysis, type ParsedFile, type Prepared, type RejectedFile, type SourceFile } from "./analysis";
 import type { ConvergencePoint, EstimatorName } from "./convergence";
 
 /** What the page needs to list a leg before anything is computed. */
@@ -41,6 +41,15 @@ export class Session {
     for (const file of rejected) {
       this.rejected.set(file.path, file);
       this.files.delete(file.path);
+    }
+    // A window that is there as an .edr and as the dhdl.xvg written from it is read once, from the .xvg.
+    for (const { file, twin } of repeatedInXvg([...this.files.values()])) {
+      this.files.delete(file.path);
+      this.rejected.set(file.path, {
+        name: file.name,
+        path: file.path,
+        reason: `Left out: the same window is read from ${twin.name} in this folder, so that no sample counts twice.`,
+      });
     }
     this.legs = groupLegs([...this.files.values()]);
     this.prepared.clear();

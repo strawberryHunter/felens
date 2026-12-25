@@ -3,9 +3,10 @@ import { barEstimate } from "./bar";
 import { forwardBackward, type ConvergencePoint, type EstimatorName } from "./convergence";
 import { toReducedPotentials, toTiGroups } from "./dataset";
 import { parseGmxDhdl } from "./gmxDhdl";
+import { NoFreeEnergyData, parseGmxEdr } from "./gmxEdr";
 import { mbarEstimate } from "./mbar";
 import { decorrelate } from "./preprocess";
-import { engineOfName, type Engine } from "./readInput";
+import { engineOfName, isEdrName, type Engine } from "./readInput";
 import { tiEstimate } from "./ti";
 import { compareLambda, sameLambda, type AlchemData } from "./types";
 
@@ -14,7 +15,10 @@ export interface SourceFile {
   name: string;
   /** Path inside the dropped folder, with "/" (just the name for a single file). */
   path: string;
+  /** Text of the file; empty for a binary file. */
   text: string;
+  /** Bytes of a binary file (GROMACS .edr). */
+  bytes?: Uint8Array;
 }
 
 export interface ParsedFile {
@@ -35,6 +39,10 @@ export function potentialsOf(file: ParsedFile): AlchemData {
 
 function readSource(source: SourceFile): ParsedFile {
   const { name, path } = source;
+  if (isEdrName(name)) {
+    if (!source.bytes) throw new Error("The bytes of the energy file were not handed over.");
+    return { name, path, engine: "gromacs", data: parseGmxEdr(source.bytes) };
+  }
   if (engineOfName(name) !== "amber") return { name, path, engine: "gromacs", data: parseGmxDhdl(source.text) };
   const { gradients, potentials } = parseAmberOut(source.text);
   if (gradients) return potentials ? { name, path, engine: "amber", data: gradients, potentials } : { name, path, engine: "amber", data: gradients };
@@ -46,9 +54,42 @@ export interface RejectedFile {
   name: string;
   path: string;
   reason: string;
+  /** True for a file that is fine but holds nothing for this analysis (an energy file without free-energy data): counted, not listed. */
+  quiet?: boolean;
 }
 
-/** Reads every file (GROMACS dhdl.xvg, AMBER output by its name); a file that is not of a free-energy run is listed with the reason. */
+/**
+ * Energy files whose window is also there as a dhdl.xvg in the same folder: the table
+ * `gmx energy -odh` writes from the .edr. Using both would count every sample twice, so the
+ * .edr is to be left out. Two files are taken for the same window when they sit in one folder,
+ * have the same λ components, temperature and states (to the four decimals of dhdl.xvg) and
+ * their times overlap. Returns each such .edr with the .xvg that stands for it.
+ */
+export function repeatedInXvg(files: ParsedFile[]): { file: ParsedFile; twin: ParsedFile }[] {
+  const folderOf = (f: ParsedFile) => folders(f.path).join("/");
+  const close = (a: number[][], b: number[][]) => a.length === b.length && a.every((state, i) => state.length === b[i].length && state.every((x, c) => Math.abs(x - b[i][c]) < 5.0001e-5));
+  const tables = files.filter((f) => f.engine === "gromacs" && !isEdrName(f.name));
+  const out: { file: ParsedFile; twin: ParsedFile }[] = [];
+  for (const file of files) {
+    if (!isEdrName(file.name)) continue;
+    const a = file.data;
+    const twin = tables.find((other) => {
+      const b = other.data;
+      return (
+        folderOf(other) === folderOf(file) &&
+        a.lambdaNames.join() === b.lambdaNames.join() &&
+        a.temperature === b.temperature &&
+        close(a.sampledStates, b.sampledStates) &&
+        a.time[0] <= b.time[b.time.length - 1] &&
+        b.time[0] <= a.time[a.time.length - 1]
+      );
+    });
+    if (twin) out.push({ file, twin });
+  }
+  return out;
+}
+
+/** Reads every file (GROMACS dhdl.xvg and .edr, AMBER output by its name); a file that is not of a free-energy run is listed with the reason. */
 export function parseFiles(sources: SourceFile[]): { parsed: ParsedFile[]; rejected: RejectedFile[] } {
   const parsed: ParsedFile[] = [];
   const rejected: RejectedFile[] = [];
@@ -56,7 +97,8 @@ export function parseFiles(sources: SourceFile[]): { parsed: ParsedFile[]; rejec
     try {
       parsed.push(readSource(source));
     } catch (error) {
-      rejected.push({ name: source.name, path: source.path, reason: error instanceof Error ? error.message : String(error) });
+      const reason = error instanceof Error ? error.message : String(error);
+      rejected.push(error instanceof NoFreeEnergyData ? { name: source.name, path: source.path, reason, quiet: true } : { name: source.name, path: source.path, reason });
     }
   }
   return { parsed, rejected };

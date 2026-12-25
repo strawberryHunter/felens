@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { seededNormal } from "./__fixtures__/harmonic";
-import { analyzeLeg, convergenceOfLeg, formatLambda, groupLegs, parseFiles, POOR_OVERLAP, prepareLeg, sumLegs, type SourceFile } from "./analysis";
+import { analyzeLeg, convergenceOfLeg, formatLambda, groupLegs, parseFiles, POOR_OVERLAP, prepareLeg, repeatedInXvg, sumLegs, type SourceFile } from "./analysis";
 import { R_KJ_PER_MOL_K } from "./constants";
 
 const fixture = (name: string) => readFileSync(new URL(`./__fixtures__/benzene-coulomb/${name}`, import.meta.url), "utf8");
@@ -287,5 +287,60 @@ describe("AMBER output files", () => {
     const files = prepareLeg(one, ALL).files;
     expect(files.map((f) => [f.rows, f.potentialRows])).toEqual([[3, 2]]);
     expect(prepareLeg(leg(), ALL).files[0].potentialRows).toBe(50);
+  });
+});
+
+describe("GROMACS energy files (.edr)", () => {
+  // Runs of scripts/reference/make_edr_runs.py: six windows that keep their dH/dλ data in the .edr,
+  // and next to each the dhdl.xvg that gmx energy -odh wrote from it.
+  const edrBytes = (path: string) => new Uint8Array(readFileSync(new URL(`./__fixtures__/gmx-edr/${path}`, import.meta.url)));
+  const xvgText = (path: string) => readFileSync(new URL(`./__fixtures__/gmx-edr/${path}`, import.meta.url), "utf8");
+  const edrOf = (i: number, root = "npt"): SourceFile => ({ name: "ener.edr", path: `${root}/lambda_${i}/ener.edr`, text: "", bytes: edrBytes(`npt/lambda_${i}/ener.edr`) });
+  const xvgOf = (i: number, root = "npt"): SourceFile => ({ name: "dhdl.xvg", path: `${root}/lambda_${i}/dhdl.xvg`, text: xvgText(`npt/lambda_${i}/dhdl.xvg`) });
+  const windows = [0, 1, 2, 3, 4, 5];
+
+  it("are read from their bytes; one without free-energy data is passed over quietly", () => {
+    const { parsed, rejected } = parseFiles([
+      ...windows.map((i) => edrOf(i)),
+      { name: "ener.edr", path: "plain/ener.edr", text: "", bytes: edrBytes("separate/lambda_1/ener.edr") },
+      { name: "ener.edr", path: "hist/ener.edr", text: "", bytes: edrBytes("histogram/lambda_1/ener.edr") },
+      { name: "ener.edr", path: "lost/ener.edr", text: "" },
+    ]);
+    expect(parsed.map((f) => [f.engine, f.data.time.length, f.data.temperature])).toEqual(windows.map(() => ["gromacs", 31, 300]));
+    expect(rejected.map((r) => [r.path, r.quiet === true, r.reason.slice(0, 44)])).toEqual([
+      ["plain/ener.edr", true, "The energy file holds no free-energy data. G"],
+      ["hist/ener.edr", false, "The run stored its ΔH values as histograms ("],
+      ["lost/ener.edr", false, "The bytes of the energy file were not handed"],
+    ]);
+  });
+
+  it("give the leg and the ΔG that the tables written by gmx energy give, within their eight digits", () => {
+    const fromEdr = groupLegs(parseFiles(windows.map((i) => edrOf(i))).parsed);
+    const fromXvg = groupLegs(parseFiles(windows.map((i) => xvgOf(i))).parsed);
+    expect(fromEdr.map((l) => [l.label, l.files.length, l.lambdaNames, l.temperature])).toEqual([["npt", 6, ["coul", "vdw"], 300]]);
+    const a = analyzeLeg(fromEdr[0], ALL);
+    const b = analyzeLeg(fromXvg[0], ALL);
+    expect(a.unavailable).toEqual({});
+    expect(a.files.map((f) => f.lambda)).toEqual([[0, 0], [0.5, 0], [1, 0], [1, 0.35], [1, 0.7], [1, 1]]);
+    expect(a.files.map((f) => f.lambda)).toEqual(b.files.map((f) => f.lambda));
+    near(a.ti!.total.deltaF, b.ti!.total.deltaF, 1e-6);
+    near(a.ti!.total.dDeltaF, b.ti!.total.dDeltaF, 1e-6);
+    near(a.bar!.total.deltaF, b.bar!.total.deltaF, 1e-6);
+    near(a.mbar!.total.deltaF, b.mbar!.total.deltaF, 1e-6);
+    near(a.mbar!.total.dDeltaF, b.mbar!.total.dDeltaF, 1e-6);
+    expect(a.mbar!.nK).toEqual([31, 31, 31, 31, 31, 31]);
+  });
+
+  it("are told when the same window is also there as the dhdl.xvg written from them", () => {
+    const { parsed } = parseFiles([edrOf(2), xvgOf(2), edrOf(3), xvgOf(4), edrOf(5, "other"), xvgOf(5)]);
+    // Window 2 is there twice; window 3 only as .edr; window 5 as .edr in another folder than its table.
+    expect(repeatedInXvg(parsed).map(({ file, twin }) => [file.path, twin.path])).toEqual([["npt/lambda_2/ener.edr", "npt/lambda_2/dhdl.xvg"]]);
+  });
+
+  it("are not taken for a repeat of a table that covers another stretch of time", () => {
+    const { parsed } = parseFiles([edrOf(2), xvgOf(2)]);
+    const later = parsed.find((f) => f.name === "dhdl.xvg")!;
+    later.data = { ...later.data, time: later.data.time.map((t) => t + 10) };
+    expect(repeatedInXvg(parsed)).toEqual([]);
   });
 });

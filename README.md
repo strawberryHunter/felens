@@ -1,11 +1,11 @@
 # FELens
 
-Free energies from alchemical simulations, in the browser. Drop the `dhdl.xvg` files of a
-GROMACS free-energy run, or the output files of an AMBER one, and get ΔG by TI, BAR and MBAR,
+Free energies from alchemical simulations, in the browser. Drop the `dhdl.xvg` or `.edr` files
+of a GROMACS free-energy run, or the output files of an AMBER one, and get ΔG by TI, BAR and MBAR,
 with the overlap between states and the convergence next to the numbers. The files are read
 and the estimators run in the browser tab; nothing is uploaded and nothing has to be installed.
 
-Status: early (0.2). GROMACS `dhdl.xvg` and AMBER output files. See
+Status: early (0.3). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
 [What is missing](#what-is-missing).
 
 ## What it does
@@ -15,6 +15,10 @@ Status: early (0.2). GROMACS `dhdl.xvg` and AMBER output files. See
   the MBAR energies when `ifmbar = 1`), also gzipped, dropped as files or as a whole run
   folder. Other files in the folder are left unopened. Energies are kJ/mol in GROMACS files
   and kcal/mol in AMBER files; the temperature is read from the file.
+- Reads GROMACS energy files (`.edr`) of runs that keep their free-energy data there
+  (`separate-dhdl-file = no`), without `gmx energy -odh` in between. The usual `ener.edr`
+  next to a `dhdl.xvg` holds no such data and is passed over after a look at its start. A
+  window that is there both as `.edr` and as the `dhdl.xvg` written from it is read once.
 - Sorts the files into legs by their λ components, temperature, list of states and folder,
   so that two runs with the same list of states (complex and solvent) stay apart, and names
   each leg after its folder.
@@ -81,6 +85,32 @@ python scripts/reference/alchemlyb_ref.py validation/reference-amber amber
 npm run compare-alchemlyb -- validation/reference-amber --write validation/alchemlyb-amber.md
 ```
 
+The `.edr` reader is checked against GROMACS itself. alchemlyb cannot read an `.edr` and no
+public data set holds one with free-energy data, so `scripts/reference/make_edr_runs.py` runs
+small simulations that keep their data in the `.edr` (one SPC water molecule decoupled in SPC
+water, 10 ps per window, at constant pressure and at constant volume, an expanded-ensemble run,
+a restarted run: test data for the reader, not converged free energies) and lets
+`gmx energy -odh` write the `dhdl.xvg` that GROMACS extracts from each. Done with GROMACS
+2024.5 and 2025.4 (36 files):
+
+| | result |
+|---|---|
+| stored values, rounded to the digits `gmx energy` prints | 174,260 compared, all are the printed numbers |
+| table built from those values against the `dhdl.xvg` reader on the GROMACS table | 168,256 numbers, all bit-identical |
+| ΔG by TI, BAR and MBAR from the `.edr` against alchemlyb on the GROMACS tables, all rows and thinned | within 4.7e-8 kT |
+| rows kept by thinning | the same number in 40 of 40 tables |
+| `.edr` with histograms instead of values, or without free-energy data | refused with the reason (4 files) |
+
+The `.edr` holds every value as a 4-byte float and the table prints eight digits of it, so
+the two inputs differ in the eighth digit; that is the 4.7e-8 kT. The full table is in
+[validation/gmx-energy-edr.md](validation/gmx-energy-edr.md). To repeat it (needs GROMACS):
+
+```
+python3 scripts/reference/make_edr_runs.py --gmx /path/to/gmx --out runs
+python scripts/reference/gmx_energy_ref.py runs runs/alchemlyb.json
+npm run compare-gmx-energy -- runs --write validation/gmx-energy-edr.md
+```
+
 Where FELens differs from alchemlyb on purpose:
 
 - The temperature is read from the file; alchemlyb asks for it.
@@ -93,13 +123,20 @@ Where FELens differs from alchemlyb on purpose:
   with a warning, instead of stopping.
 - An AMBER file with neither dV/dλ values nor MBAR energies is refused; alchemlyb returns
   two empty tables.
+- From an `.edr` the values are the stored floats, not the eight digits of them that
+  `gmx energy -odh` prints, and the λ values are the stored ones, not the four decimals of
+  `dhdl.xvg`. A mixed-precision GROMACS stores λ as a float (0.35 is in the file as
+  0.3499999940395355); FELens gives the shortest decimal that names the same float (0.35).
 - Not ported: pymbar's L-BFGS-B fallback when the adaptive solver does not converge (FELens
   reports that it did not converge), and alchemlyb's bootstrap error for MBAR errors above 3 kT
   in the convergence analysis (the analytical error is given).
 
 ## What is missing
 
-- NAMD and other engines; GROMACS `.edr` files; the energy files (`.en`) of AMBER.
+- NAMD and other engines; the energy files (`.en`) of AMBER.
+- For `.edr` files: ΔH stored as histograms (`dh-hist-size`), runs that set λ by `init-lambda`
+  and slow-growth runs are refused with the reason; the last two refusals and energy files of
+  a double-precision GROMACS have not been tried on real files.
 - bzip2 files (unpack them first) and files that need a temperature given by hand.
 - For AMBER, the times of the rows are computed from the intervals in the header of the
   file, as alchemlyb does, not read from the TIME(PS) column. The results do not depend on
@@ -112,7 +149,9 @@ Where FELens differs from alchemlyb on purpose:
 FELens re-implements calculations of [pymbar](https://github.com/choderalab/pymbar) (MIT) and
 [alchemlyb](https://github.com/alchemistry/alchemlyb) (BSD-3-Clause); the sample and the test
 fixtures are cut from the benzene, BACE and TYK2 data sets of
-[alchemtest](https://github.com/alchemistry/alchemtest) (data sets: CC0). Details and licence
+[alchemtest](https://github.com/alchemistry/alchemtest) (data sets: CC0). The layout of the
+`.edr` file was learned from the [GROMACS](https://www.gromacs.org) source (LGPL-2.1; no code
+copied), and the `.edr` test files are small runs made for this project. Details and licence
 texts: [THIRD_PARTY.md](THIRD_PARTY.md), [licenses/](licenses/).
 
 If you use the estimators, cite the methods: Shirts and Chodera, J. Chem. Phys. 129, 124105

@@ -12,7 +12,7 @@ export function Landing({ onFiles, onFolder, onSample, busy, error, dragging }: 
           <span className="text-gradient">in the browser</span>
         </h1>
         <p className="mx-auto mt-5 max-w-xl text-pretty text-[16px] leading-relaxed text-muted">
-          Drop the output files of a free-energy run: GROMACS dhdl.xvg or AMBER output. FELens sorts them into legs, thins correlated samples and gives ΔG by three estimators, with the overlap between states and the convergence next to the numbers.
+          Drop the output files of a free-energy run: GROMACS dhdl.xvg or .edr, or AMBER output. FELens sorts them into legs, thins correlated samples and gives ΔG by three estimators, with the overlap between states and the convergence next to the numbers.
         </p>
       </div>
 
@@ -26,7 +26,7 @@ export function Landing({ onFiles, onFolder, onSample, busy, error, dragging }: 
           <Upload className="size-5" />
         </div>
         <p className="mt-4 text-[17px] font-semibold tracking-tight text-ink">{busy ?? "Drop the files or a run folder"}</p>
-        <p className="mt-1 text-[13.5px] text-muted">dhdl.xvg · AMBER .out / .mdout · also .gz · legs are told apart by their states and folders</p>
+        <p className="mt-1 text-[13.5px] text-muted">dhdl.xvg · ener.edr · AMBER .out / .mdout · also .gz · legs are told apart by their states and folders</p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
           <Button variant="primary" icon={<Upload className="size-4" />} onClick={onFiles} disabled={busy !== null}>
             Choose files
@@ -52,7 +52,7 @@ export function Landing({ onFiles, onFolder, onSample, busy, error, dragging }: 
       <dl className="animate-fade-up mt-10 grid gap-x-8 gap-y-5 text-[13.5px] leading-relaxed [animation-delay:160ms] sm:grid-cols-3">
         <div>
           <dt className="font-semibold text-ink">Same numbers as alchemlyb</dt>
-          <dd className="mt-1 text-muted">Compared with alchemlyb 2.5 and pymbar 4 on 247 GROMACS and 109 AMBER public files: every ΔG agrees within 1e-9 kT.</dd>
+          <dd className="mt-1 text-muted">Compared with alchemlyb 2.5 and pymbar 4 on 247 GROMACS and 109 AMBER public files: every ΔG agrees within 1e-9 kT. The .edr reader is checked against gmx energy.</dd>
         </div>
         <div>
           <dt className="font-semibold text-ink">Your files stay here</dt>

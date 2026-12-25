@@ -15,5 +15,16 @@ MBAR energies. The lines that name the machine the data came from are emptied. E
 `expected.json` holds what alchemlyb 2.5.0 with pymbar 4.0.3 computes from the cut files, in kT.
 All are written by `scripts/reference/make_amber_fixture.py`.
 
+`gmx-edr/`: GROMACS energy files (`.edr`) that hold free-energy data, from small runs made for
+this project with GROMACS 2025.4 (`scripts/reference/make_edr_runs.py --steps 300 --fixture`):
+one SPC water molecule decoupled in 347 SPC waters at 300 K, energies in kJ/mol, time in ps, a
+sample every 0.02 ps. `npt/lambda_0` to `lambda_5` are the six windows of one leg (charges, then
+Lennard-Jones; with dH/dλ, the total energy and pV), `expanded/run` moves between the six states,
+`histogram/lambda_1` stores histograms instead of values, and `separate/lambda_1` is a run with
+the default separate `dhdl.xvg`, whose `.edr` holds no free-energy data. Next to each `.edr` is
+the `dhdl.xvg` that `gmx energy -odh` wrote from it (for `separate`, the one mdrun wrote),
+without the `#` comment lines, which name the machine. They are 0.6 ps long: test files for the
+reader, not free energies.
+
 `harmonic.ts`: seeded samples of harmonic oscillators, whose free energy differences are known
 exactly.

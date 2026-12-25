@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { bytesToText, engineOfName, inputKind, readPicked } from "./readInput";
+import { NO_FREE_ENERGY_DATA } from "./gmxEdr";
+import { bytesOf, bytesToText, engineOfName, inputKind, isEdrName, readPicked } from "./readInput";
+
+const edr = (path: string) => new Uint8Array(readFileSync(new URL(`./__fixtures__/gmx-edr/${path}/ener.edr`, import.meta.url)));
 
 describe("inputKind", () => {
   it("knows .xvg files, packed or not", () => {
@@ -17,11 +21,23 @@ describe("inputKind", () => {
     expect(inputKind("ti-0.25.out.bz2")).toBe("bzip2");
     expect(inputKind("ti.rst7")).toBe("other");
   });
+
+  it("knows GROMACS energy files, packed or not", () => {
+    expect(inputKind("ener.edr")).toBe("edr");
+    expect(inputKind("ENER.part0002.EDR")).toBe("edr");
+    expect(inputKind("ener.edr.gz")).toBe("gzip");
+    expect(inputKind("ener.edr.bz2")).toBe("bzip2");
+    expect(isEdrName("ener.edr")).toBe(true);
+    expect(isEdrName("ener.EDR.gz")).toBe(true);
+    expect(isEdrName("dhdl.xvg")).toBe(false);
+    expect(isEdrName("ener.edr.bz2")).toBe(false);
+  });
 });
 
 describe("engineOfName", () => {
   it("names the program a file name stands for", () => {
     expect(engineOfName("dhdl.xvg.gz")).toBe("gromacs");
+    expect(engineOfName("ener.edr")).toBe("gromacs");
     expect(engineOfName("ti-0.25.out")).toBe("amber");
     expect(engineOfName("ti.mdout.gz")).toBe("amber");
     expect(engineOfName("md.log")).toBeNull();
@@ -36,7 +52,34 @@ describe("bytesToText", () => {
   });
 });
 
+describe("bytesOf", () => {
+  it("returns the bytes as they are and unpacks gzip data", async () => {
+    const data = edr("npt/lambda_3");
+    expect(await bytesOf(new Blob([data]))).toEqual(data);
+    expect(await bytesOf(new Blob([gzipSync(data)]))).toEqual(data);
+  });
+});
+
 describe("readPicked", () => {
+  it("hands over the bytes of an energy file with free-energy data, packed or not", async () => {
+    const data = edr("npt/lambda_3");
+    const result = await readPicked([
+      { name: "ener.edr", path: "w3/ener.edr", blob: new Blob([data]) },
+      { name: "ener.edr.gz", path: "w4/ener.edr.gz", blob: new Blob([gzipSync(data)]) },
+    ]);
+    expect(result.rejected).toEqual([]);
+    expect(result.sources).toEqual([
+      { name: "ener.edr", path: "w3/ener.edr", text: "", bytes: data },
+      { name: "ener.edr.gz", path: "w4/ener.edr.gz", text: "", bytes: data },
+    ]);
+  });
+
+  it("passes over an energy file without free-energy data after a look at its start", async () => {
+    const result = await readPicked([{ name: "ener.edr", path: "w1/ener.edr", blob: new Blob([edr("separate/lambda_1")]) }]);
+    expect(result.sources).toEqual([]);
+    expect(result.rejected).toEqual([{ name: "ener.edr", path: "w1/ener.edr", reason: NO_FREE_ENERGY_DATA, quiet: true }]);
+  });
+
   it("reads .xvg files, counts other files and names what it cannot unpack", async () => {
     const blob = new Blob(["0 1\n"]);
     const result = await readPicked([
