@@ -1,0 +1,29 @@
+{
+ "name": "Benzene in water",
+ "description": "GROMACS, 5 Coulomb and 16 van der Waals windows, first 10 ns of each",
+ "source": "alchemtest 1.0.0, alchemtest.gmx.load_benzene (data set licence: CC0)",
+ "root": "benzene",
+ "files": [
+  "Coulomb/0000/dhdl.xvg.gz",
+  "Coulomb/0001/dhdl.xvg.gz",
+  "Coulomb/0002/dhdl.xvg.gz",
+  "Coulomb/0003/dhdl.xvg.gz",
+  "Coulomb/0004/dhdl.xvg.gz",
+  "VDW/0000/dhdl.xvg.gz",
+  "VDW/0001/dhdl.xvg.gz",
+  "VDW/0002/dhdl.xvg.gz",
+  "VDW/0003/dhdl.xvg.gz",
+  "VDW/0004/dhdl.xvg.gz",
+  "VDW/0005/dhdl.xvg.gz",
+  "VDW/0006/dhdl.xvg.gz",
+  "VDW/0007/dhdl.xvg.gz",
+  "VDW/0008/dhdl.xvg.gz",
+  "VDW/0009/dhdl.xvg.gz",
+  "VDW/0010/dhdl.xvg.gz",
+  "VDW/0011/dhdl.xvg.gz",
+  "VDW/0012/dhdl.xvg.gz",
+  "VDW/0013/dhdl.xvg.gz",
+  "VDW/0014/dhdl.xvg.gz",
+  "VDW/0015/dhdl.xvg.gz"
+ ]
+}

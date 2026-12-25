@@ -8,12 +8,19 @@ calculations was followed from their source.
 |---|---|---|---|
 | BAR (`bar`, `bar_zero`, `exp`), MBAR solver ("adaptive"), asymptotic covariance, overlap matrix | pymbar 4.0.3, Copyright 2017 Michael R. Shirts, John D. Chodera, Shirts Lab, Chodera Lab | MIT, `licenses/pymbar-LICENSE.txt` | `src/lib/bar.ts`, `src/lib/mbar.ts` |
 | Rules of the GROMACS dhdl.xvg reader, TI with the trapezoid rule, BAR and MBAR along a path of states | alchemlyb 2.5.0, Copyright (c) 2016, alchemlyb developers | BSD-3-Clause, `licenses/alchemlyb-LICENSE.txt` | `src/lib/gmxDhdl.ts`, `src/lib/ti.ts`, `src/lib/bar.ts`, `src/lib/mbar.ts` |
+| Statistical inefficiency, detection of the equilibrated part, thinning to independent samples | pymbar 4.0.3 (`timeseries`), as above | MIT, `licenses/pymbar-LICENSE.txt` | `src/lib/preprocess.ts` |
+| Which series is thinned and how (`decorrelate_dhdl`, `decorrelate_u_nk`), forward and backward convergence | alchemlyb 2.5.0, as above | BSD-3-Clause, `licenses/alchemlyb-LICENSE.txt` | `src/lib/preprocess.ts`, `src/lib/convergence.ts` |
 
 Test data:
 
 | What | From | Licence | Where in FELens |
 |---|---|---|---|
 | Benzene in water, Coulomb leg, first 251 rows of each of the 5 windows (GROMACS) | alchemtest 1.0.0, Copyright (c) 2017, alchemtest developers; data set by Ian Kenney, March 2017, dedicated to the public domain (CC0) | package BSD-3-Clause, `licenses/alchemtest-LICENSE.txt`; data set CC0 | `src/lib/__fixtures__/benzene-coulomb/` |
+| Benzene in water, both legs (5 Coulomb and 16 van der Waals windows), first 1001 rows of each window, gzipped: the sample the page can open | the same data set (CC0) | data set CC0 | `public/samples/benzene/`, written by `scripts/reference/make_sample.py` |
 
 The symmetric eigenvalue routine in `src/lib/numeric.ts` is the cyclic Jacobi scheme of
 Rutishauser (Numer. Math. 9, 1 (1966)), written anew.
+
+The colours of the figures are the default palette of the chart guidance this project was
+built with; the three series colours were checked for colour-blind separation on both the
+light and the dark surface.
