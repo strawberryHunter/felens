@@ -9,10 +9,14 @@
     <meta name="claude:search" content="FELens is a tool for alchemical free-energy analysis. You drop GROMACS dhdl.xvg files and get the free energy difference by TI, BAR and MBAR with an overlap matrix, dH/dλ curves and convergence plots. It is a clean analysis dashboard with a results table and four figures per leg, similar to alchemlyb or alchemical-analysis but in the browser." />
     <script>
       // Apply the saved theme before first paint to avoid a flash.
+      var t = null;
       try {
-        var t = localStorage.getItem("felens:theme");
-        if (t === "dark" || ((!t || t === "system") && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
-      } catch (e) {}
+        t = localStorage.getItem("felens:theme");
+      } catch (e) {
+        // Storage is blocked (private window, sandboxed frame): follow the system look.
+        console.warn("FELens: the saved theme could not be read:", e);
+      }
+      if (t === "dark" || ((!t || t === "system") && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
     </script>
   </head>
   <body>
