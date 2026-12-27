@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { seededNormal } from "./__fixtures__/harmonic";
-import { analyzeLeg, convergenceOfLeg, formatLambda, groupLegs, parseFiles, POOR_OVERLAP, prepareLeg, repeatedInXvg, sumLegs, type SourceFile } from "./analysis";
+import { analyzeLeg, convergenceOfLeg, disagreement, formatLambda, groupLegs, parseFiles, POOR_OVERLAP, prepareLeg, repeatedInXvg, shortWindows, sumLegs, type EstimatorSummary, type FileSummary, type SourceFile } from "./analysis";
 import { R_KJ_PER_MOL_K } from "./constants";
 
 const fixture = (name: string) => readFileSync(new URL(`./__fixtures__/benzene-coulomb/${name}`, import.meta.url), "utf8");
@@ -51,6 +51,11 @@ describe("parseFiles", () => {
     expect(rejected).toHaveLength(1);
     expect(rejected[0].path).toBe("Coulomb/rmsd.xvg");
     expect(rejected[0].reason.length).toBeGreaterThan(10);
+  });
+
+  it("says of an empty file that it is empty, whatever its kind", () => {
+    const empty = ["dhdl.xvg", "ti.out", "ener.edr"].map((name): SourceFile => ({ name, path: `w0/${name}`, text: "" }));
+    expect(parseFiles(empty).rejected.map((r) => [r.name, r.reason, r.quiet])).toEqual(empty.map(({ name }) => [name, "The file is empty.", undefined]));
   });
 });
 
@@ -165,6 +170,88 @@ describe("analyzeLeg", () => {
     const a = analyzeLeg(groupLegs(parseFiles(twice).parsed)[0], ALL);
     expect(a.warnings).toContain("2 files hold the state λ = 0; their samples are used together.");
     expect(a.mbar!.nK[0]).toBe(502);
+  });
+
+  /** The benzene leg with only the rows `from` to `to` (one every 10 ps) of its window at λ = 0.5. */
+  const cut = (...parts: [number, number][]): SourceFile[] => {
+    const lines = fixture("2.xvg").trimEnd().split("\n");
+    const header = lines.filter((line) => /^[@#]/.test(line));
+    const rows = lines.filter((line) => !/^[@#]/.test(line));
+    const windows = coulomb().filter((_, i) => i !== 2);
+    return [...windows, ...parts.map(([from, to], i) => ({ name: "dhdl.xvg", path: `Coulomb/0002/part${i}/dhdl.xvg`, text: [...header, ...rows.slice(from, to)].join("\n") + "\n" }))];
+  };
+  const warningsOf = (sources: SourceFile[]) => analyzeLeg(groupLegs(parseFiles(sources).parsed)[0], ALL).warnings;
+
+  it("names a window that stopped early", () => {
+    expect(warningsOf(cut([0, 100]))).toEqual(["Short window: 990 ps at λ = 0.5, while half of the windows cover 2.50 ns or more. A run may have stopped early, or a part of it is missing."]);
+    // Half of the time is not named, and the parts of a window count together.
+    expect(warningsOf(cut([0, 126]))).toEqual([]);
+    expect(warningsOf(cut([0, 80], [80, 160], [160, 251]))).toEqual(["3 files hold the state λ = 0.5; their samples are used together."]);
+  });
+
+  it("says when the estimators do not agree within their errors", () => {
+    // The dH/dλ column of this made-up leg is not the slope of its energies: TI gives 1 kT, BAR and MBAR give 0.
+    const again: SourceFile = { name: "dhdl.xvg", path: "made-up/again/dhdl.xvg", text: harmonicXvg([0, 1, 2], 0, 200, 20) };
+    const a = analyzeLeg(groupLegs(parseFiles([...harmonicLeg([0, 1, 2], "made-up"), again]).parsed)[0], ALL);
+    near(a.ti!.total.deltaF, 1, 0.3);
+    near(a.mbar!.total.deltaF, 0, 0.3);
+    expect(a.warnings[0]).toMatch(/^TI and MBAR differ by \d+\.\d times, TI and BAR by \d+\.\d times their combined error, most of all between λ = (0 and 0\.5|0\.5 and 1)\. This happens when a window is not in equilibrium, and for TI also when ⟨dH\/dλ⟩ bends between two states\.$/);
+    // It stands before the warnings about the files.
+    expect(a.warnings.slice(1)).toEqual(["2 files hold the state λ = 0; their samples are used together."]);
+  });
+});
+
+describe("shortWindows", () => {
+  const file = (lambda: number[], timeRange: [number, number], sampledStates = 1): FileSummary => ({ name: "dhdl.xvg", path: "dhdl.xvg", lambda, sampledStates, rows: 10, timeRange, notes: [] });
+
+  it("lists every window below half of the median time, from its own start", () => {
+    const files = [file([0, 0], [500, 5500]), file([0.5, 0], [500, 1700]), file([1, 0], [0, 5000]), file([1, 0.5], [0, 8.6]), file([1, 1], [0, 20000])];
+    expect(shortWindows(files)).toBe("Short windows: 1.20 ns at λ = (0.5, 0), 8.6 ps at λ = (1, 0.5), while half of the windows cover 5.00 ns or more. A run may have stopped early, or a part of it is missing.");
+  });
+
+  it("has nothing to say of windows of one length, of a single one and of expanded ensembles", () => {
+    expect(shortWindows([file([0], [0, 100]), file([1], [0, 100])])).toBeNull();
+    expect(shortWindows([file([0], [0, 100])])).toBeNull();
+    expect(shortWindows([file([0], [0, 1]), file([0.5], [0, 1000], 8), file([1], [0, 1000], 8)])).toBeNull();
+    expect(shortWindows([])).toBeNull();
+  });
+});
+
+describe("disagreement", () => {
+  /** An estimator along λ = 0, 0.5, 1 with these steps (kT); its total has the error `error`. */
+  const along = (steps: number[], error: number, states = [[0], [0.5], [1]]): EstimatorSummary => ({
+    states,
+    total: { deltaF: steps.reduce((sum, x) => sum + x, 0), dDeltaF: error },
+    steps: steps.map((deltaF) => ({ deltaF, dDeltaF: error })),
+  });
+  const reasons = "This happens when a window is not in equilibrium, and for TI also when ⟨dH/dλ⟩ bends between two states.";
+
+  it("is told from three combined errors on, with the step where it is largest", () => {
+    // The errors 0.03 and 0.04 combine to 0.05 kT.
+    expect(disagreement({ TI: along([1, 1], 0.03), MBAR: along([1, 1.14], 0.04) })).toBeNull();
+    expect(disagreement({ TI: along([1, 1], 0.03), MBAR: along([0.99, 1.22], 0.04) })).toBe(`TI and MBAR differ by 4.2 times their combined error, most of all between λ = 0.5 and 1. ${reasons}`);
+    expect(disagreement({ TI: along([1, 1], 0.03), MBAR: along([0.8, 1], 0.04) })).toBe(`TI and MBAR differ by 4.0 times their combined error, most of all between λ = 0 and 0.5. ${reasons}`);
+  });
+
+  it("names every pair that disagrees, and the step of the worst", () => {
+    // TI and MBAR differ most in the first step; BAR and MBAR, which are further apart for their errors, in the second.
+    const all = disagreement({ TI: along([1, 1], 0.05), BAR: along([1, 0.7], 0.01), MBAR: along([1.2, 1], 0.01) });
+    expect(all).toBe(`TI and MBAR differ by 3.9 times, TI and BAR by 5.9 times, BAR and MBAR by 35.4 times their combined error, most of all between λ = 0.5 and 1. ${reasons}`);
+    expect(disagreement({ BAR: along([1, 1], 0.03), MBAR: along([1, 1.25], 0.04) })).toBe("BAR and MBAR differ by 5.0 times their combined error, most of all between λ = 0.5 and 1. This happens when a window is not in equilibrium.");
+  });
+
+  it("leaves out differences that do not matter, and errors that are no numbers", () => {
+    expect(disagreement({ TI: along([1, 1], 0.001), MBAR: along([1, 1.09], 0.001) })).toBeNull();
+    expect(disagreement({ TI: along([1, 1], 0.001), MBAR: along([1, 2], Number.NaN) })).toBeNull();
+    expect(disagreement({ TI: along([1, 1], 0), MBAR: along([1, 2], 0) })).toMatch(/^TI and MBAR differ by more than 100 times their combined error/);
+    expect(disagreement({ TI: along([1, 1], 0.03) })).toBeNull();
+  });
+
+  it("compares only totals between the same two states", () => {
+    const ti = along([1, 1], 0.03);
+    expect(disagreement({ TI: ti, MBAR: along([3], 0.04, [[0.5], [1]]) })).toBeNull();
+    expect(disagreement({ TI: ti, MBAR: along([3], 0.04, [[0], [0.5]]) })).toBeNull();
+    expect(disagreement({ TI: ti, MBAR: along([3], 0.04, [[0], [1]]) })).toBe(`TI and MBAR differ by 20.0 times their combined error. ${reasons}`);
   });
 });
 
@@ -315,7 +402,7 @@ describe("GROMACS energy files (.edr)", () => {
     expect(rejected.map((r) => [r.path, r.quiet === true, r.reason.slice(0, 44)])).toEqual([
       ["plain/ener.edr", true, "The energy file holds no free-energy data. G"],
       ["hist/ener.edr", false, "The run stored its ΔH values as histograms ("],
-      ["empty/ener.edr", false, "The file holds no data."],
+      ["empty/ener.edr", false, "The file is empty."],
     ]);
   });
 

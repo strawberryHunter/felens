@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LegAnalysis } from "./analysis";
-import { decimalsFor, formatEstimate, formatNumber, inUnit, resultsCsv, toCsv } from "./format";
+import { decimalsFor, formatDuration, formatEstimate, formatNumber, inUnit, resultsCsv, toCsv } from "./format";
 
 describe("decimalsFor", () => {
   it("shows the smallest error with one digit, between 2 and 4 decimals", () => {
@@ -9,6 +9,13 @@ describe("decimalsFor", () => {
     expect(decimalsFor([0.5])).toBe(2);
     expect(decimalsFor([0.0000012])).toBe(4);
     expect(decimalsFor([Number.NaN, 0])).toBe(2);
+  });
+});
+
+describe("formatDuration", () => {
+  it("writes ps, and ns from 1000 ps on", () => {
+    expect([330.8, 5000.2 - 4700, 0.02, 0].map(formatDuration)).toEqual(["330.8 ps", "300.2 ps", "0.02 ps", "0 ps"]);
+    expect([1000, 40000].map(formatDuration)).toEqual(["1.00 ns", "40.00 ns"]);
   });
 });
 

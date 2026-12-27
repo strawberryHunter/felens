@@ -31,9 +31,11 @@ Status: early (0.4). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
 - Shows, per leg: ΔG between neighbouring states for the three estimators, the MBAR overlap
   matrix, ⟨dH/dλ⟩ along λ, and the forward and backward convergence. Every figure has its
   numbers as a table and downloads as SVG, PNG or CSV.
-- Names what is wrong with a run instead of hiding it behind the total: neighbours with an
-  overlap below 0.03, states that are listed in the files but were never simulated, an
-  estimator that cannot run and why.
+- Names what is wrong with a run instead of hiding it behind the total: TI, BAR and MBAR
+  totals that are further apart than three times their combined error (and than 0.1 kT),
+  windows that cover less than half of the median time, neighbours with an overlap below
+  0.03, states that are listed in the files but were never simulated, an estimator that
+  cannot run and why.
 
 ## Run it
 
@@ -83,6 +85,12 @@ and its files that are broken on purpose; 109 files):
 The differences are absolute, for free energies of up to 102 kT. They come from rounding and from
 the tolerance of the solvers, and their last digits change with the version of Node.js (these are
 from 22.24).
+
+Of the 21 legs with TI and MBAR results in these sets, only the two of TYK2 get the warning that
+their totals are too far apart, with thinning or without. Their 12 λ values are the points of a
+Gauss-Legendre quadrature, and between them the trapezoid rule of TI is off: on all rows it gives
+-50.002 and -50.484 kT, the same means joined by a cubic spline (SciPy) -50.571 and -51.055 kT,
+and MBAR -50.558 and -51.039 kT.
 
 The full tables are in [validation/alchemlyb-gromacs.md](validation/alchemlyb-gromacs.md) and
 [validation/alchemlyb-amber.md](validation/alchemlyb-amber.md). To repeat them, write the

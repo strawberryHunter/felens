@@ -2,6 +2,7 @@ import { AmberReader } from "./amber";
 import { barEstimate } from "./bar";
 import { forwardBackward, type ConvergencePoint, type EstimatorName } from "./convergence";
 import { toReducedPotentials, toTiGroups } from "./dataset";
+import { formatDuration } from "./format";
 import { GmxDhdlReader } from "./gmxDhdl";
 import { NoFreeEnergyData, parseGmxEdr } from "./gmxEdr";
 import { mbarEstimate } from "./mbar";
@@ -46,6 +47,22 @@ export interface TableReader {
 
 /** The reader for a file, by its name: GROMACS dhdl.xvg and .edr, AMBER output. */
 export function readerOf(name: string): TableReader {
+  const reader = formatReaderOf(name);
+  let empty = true;
+  return {
+    push: (bytes) => {
+      if (bytes.length > 0) empty = false;
+      reader.push(bytes);
+    },
+    finish: () => {
+      // Said here for every format: a reader would only name the first thing it misses.
+      if (empty) throw new Error("The file is empty.");
+      return reader.finish();
+    },
+  };
+}
+
+function formatReaderOf(name: string): TableReader {
   if (isEdrName(name)) {
     const parts: Uint8Array[] = [];
     return {
@@ -343,6 +360,58 @@ export function formatLambda(v: number[]): string {
   return v.length === 1 ? String(v[0]) : `(${v.join(", ")})`;
 }
 
+/** A window that covers less than this share of the median time is short. */
+const SHORT_WINDOW = 0.5;
+
+/** Names the windows that cover much less time than the others, or null. The files of one state count together. */
+export function shortWindows(files: FileSummary[]): string | null {
+  const covered = new Map<string, number>(); // ps, by state
+  for (const { lambda, sampledStates, timeRange } of files) {
+    if (sampledStates > 1) continue; // an expanded ensemble visits the states in one run
+    const state = formatLambda(lambda);
+    covered.set(state, (covered.get(state) ?? 0) + timeRange[1] - timeRange[0]);
+  }
+  const times = [...covered.values()].sort((a, b) => a - b);
+  const median = times[Math.floor(times.length / 2)];
+  const short = [...covered].filter(([, time]) => time < SHORT_WINDOW * median);
+  if (short.length === 0) return null;
+  const list = short.map(([state, time]) => `${formatDuration(time)} at λ = ${state}`).join(", ");
+  return `Short window${short.length === 1 ? "" : "s"}: ${list}, while half of the windows cover ${formatDuration(median)} or more. A run may have stopped early, or a part of it is missing.`;
+}
+
+/** Two totals disagree when they are further apart than this many times their combined error, and than this many kT. */
+const DISAGREE_ERRORS = 3;
+const DISAGREE_KT = 0.1;
+
+/**
+ * Says which estimators have totals further apart than their errors allow, or null. The combined
+ * error is that of two independent results; the estimators share their samples, so noise alone
+ * leaves them closer than that. Totals between other end states are not compared.
+ */
+export function disagreement(results: Partial<Record<EstimatorName, EstimatorSummary>>): string | null {
+  const far: { a: EstimatorName; b: EstimatorName; x: EstimatorSummary; y: EstimatorSummary; times: number }[] = [];
+  for (const [a, b] of [["TI", "MBAR"], ["TI", "BAR"], ["BAR", "MBAR"]] as const) {
+    const x = results[a];
+    const y = results[b];
+    if (!x || !y || !sameLambda(x.states[0], y.states[0]) || !sameLambda(x.states[x.states.length - 1], y.states[y.states.length - 1])) continue;
+    const apart = Math.abs(x.total.deltaF - y.total.deltaF);
+    const times = apart / Math.hypot(x.total.dDeltaF, y.total.dDeltaF);
+    if (times > DISAGREE_ERRORS && apart > DISAGREE_KT) far.push({ a, b, x, y, times });
+  }
+  if (far.length === 0) return null;
+  const pairs = far.map(({ a, b, times }, i) => `${a} and ${b} ${i === 0 ? "differ by" : "by"} ${times > 100 ? "more than 100" : times.toFixed(1)} times`).join(", ");
+  // The step to look at first: where the two that are furthest apart differ most.
+  const { x, y } = far.reduce((worst, pair) => (pair.times > worst.times ? pair : worst));
+  let where = "";
+  if (x.states.length === y.states.length && x.states.every((state, i) => sameLambda(state, y.states[i]))) {
+    const gaps = x.steps.map((step, i) => Math.abs(step.deltaF - y.steps[i].deltaF));
+    const at = gaps.reduce((largest, gap, i) => (gap > gaps[largest] ? i : largest), 0);
+    where = `, most of all between λ = ${formatLambda(x.states[at])} and ${formatLambda(x.states[at + 1])}`;
+  }
+  const alsoTi = far.some(({ a }) => a === "TI") ? ", and for TI also when ⟨dH/dλ⟩ bends between two states" : "";
+  return `${pairs} their combined error${where}. This happens when a window is not in equilibrium${alsoTi}.`;
+}
+
 /** The rows of one leg that the estimators use: all of them, or the thinned ones. */
 export interface Prepared {
   dhdl: AlchemData[];
@@ -400,6 +469,8 @@ export function analyzePrepared(leg: Leg, prepared: Prepared): LegAnalysis {
   const perState = new Map<string, number>();
   for (const f of prepared.files) if (f.sampledStates === 1) perState.set(formatLambda(f.lambda), (perState.get(formatLambda(f.lambda)) ?? 0) + 1);
   for (const [lambda, count] of perState) if (count > 1) analysis.warnings.push(`${count} files hold the state λ = ${lambda}; their samples are used together.`);
+  const short = shortWindows(prepared.files);
+  if (short) analysis.warnings.push(short);
 
   const words = WORDS[leg.files[0].engine];
   if (prepared.dhdl.length !== nFiles) {
@@ -488,6 +559,9 @@ export function analyzePrepared(leg: Leg, prepared: Prepared): LegAnalysis {
   } catch (error) {
     analysis.unavailable.MBAR = reasonOf(error);
   }
+  // First in the list: it is about the results themselves, and the others may tell why.
+  const apart = disagreement({ TI: analysis.ti, BAR: analysis.bar, MBAR: analysis.mbar });
+  if (apart) analysis.warnings.unshift(apart);
   return analysis;
 }
 

@@ -72,6 +72,13 @@ describe("openFiles", () => {
     ]);
   });
 
+  it("says of an empty file that it is empty, also when it is packed", async () => {
+    const opened = await openFiles([picked("w0/dhdl.xvg", ""), picked("w1/dhdl.xvg.gz", gzipSync("")), picked("w2/ener.edr", ""), picked("w3/dhdl.xvg", window0)]);
+    expect(opened.parsed.map((file) => file.path)).toEqual(["w3/dhdl.xvg"]);
+    expect(opened.rejected.map((r) => [r.path, r.reason, r.quiet])).toEqual(["w0/dhdl.xvg", "w1/dhdl.xvg.gz", "w2/ener.edr"].map((path) => [path, "The file is empty.", undefined]));
+    expect(opened.read).toBe(4);
+  });
+
   it("passes over an energy file without free-energy data after a look at its start", async () => {
     const file = picked("w1/ener.edr", edr("separate/lambda_1"));
     file.blob.arrayBuffer = () => Promise.reject(new Error("the whole file was asked for"));

@@ -16,6 +16,11 @@ export function formatNumber(value: number, decimals: number): string {
   return value < 0 && Number(text) !== 0 ? `−${text}` : text;
 }
 
+/** A length of time given in ps: "331 ps", and in ns from 1000 ps on. */
+export function formatDuration(ps: number): string {
+  return ps >= 1000 ? `${formatNumber(ps / 1000, 2)} ns` : `${Number(ps.toPrecision(4))} ps`;
+}
+
 /** "3.04 ± 0.04"; the error is left out when there is none (BAR between distant states). */
 export function formatEstimate(e: Estimate | undefined, decimals: number): string {
   if (!e || !Number.isFinite(e.deltaF)) return "–";
