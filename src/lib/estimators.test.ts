@@ -67,12 +67,35 @@ describe("seeded generators of the tests", () => {
   });
 });
 
+/**
+ * A file of an expanded ensemble: the state changes from row to row. The states are sampled in
+ * another order than they are listed, and every number says where it comes from: file, row, state.
+ */
+function mixedFile(file: number, stateIndex: number[]): AlchemData {
+  return {
+    ...handWindow(0, stateIndex.map((_, row) => 100 * file + row), [0, 1, 2].map((k) => stateIndex.map((_, row) => 100 * file + row + k / 10)), [[0], [0.5], [1]]),
+    sampledStates: [[1], [0], [0.5]],
+    stateIndex: Int32Array.from(stateIndex),
+  };
+}
+
 describe("toTiGroups", () => {
   it("orders the states by λ and joins files of the same state", () => {
     const groups = toTiGroups([handWindow(1, [5, 6]), handWindow(0, [1, 2]), handWindow(1, [7])]);
     expect(groups.map((g) => g.lambda)).toEqual([[0], [1]]);
     expect(Array.from(groups[0].dhdl[0])).toEqual([1, 2]);
     expect(Array.from(groups[1].dhdl[0])).toEqual([5, 6, 7]);
+  });
+  it("keeps the order of the files and of their rows where the state changes within a file", () => {
+    const groups = toTiGroups([mixedFile(1, [0, 1, 1, 0]), mixedFile(2, [1, 0, 1])]);
+    expect(groups.map((g) => [g.lambda, Array.from(g.dhdl[0])])).toEqual([
+      [[0], [101, 102, 200, 202]],
+      [[1], [100, 103, 201]],
+    ]);
+  });
+  it("hands on the column of a state that fills one file, without a copy", () => {
+    const file = handWindow(1, [5, 6]);
+    expect(toTiGroups([handWindow(0, [1, 2]), file])[1].dhdl[0]).toBe(file.dhdl[0]);
   });
   it("refuses files that do not belong together", () => {
     const other = { ...handWindow(1, [1]), temperature: 310 };
@@ -89,6 +112,11 @@ describe("toReducedPotentials", () => {
     expect(data.nK).toEqual([1, 2]);
     expect(Array.from(data.u[0])).toEqual([30, 10, 20]);
     expect(Array.from(data.u[1])).toEqual([31, 11, 21]);
+  });
+  it("keeps the order of the files and of their rows where the state changes within a file", () => {
+    const data = toReducedPotentials([mixedFile(1, [0, 1, 1, 0]), mixedFile(2, [1, 0, 1])]);
+    expect(data.nK).toEqual([4, 0, 3]);
+    expect(data.u.map((column) => Array.from(column))).toEqual([0, 0.1, 0.2].map((k) => [101, 102, 200, 202, 100, 103, 201].map((x) => x + k)));
   });
   it("names what is wrong with the files", () => {
     expect(() => toReducedPotentials([handWindow(0, [1])])).toThrow(/no ΔH columns/);
@@ -206,6 +234,20 @@ describe("mbarEstimate", () => {
     const b = mbarEstimate(data, { initialF: [0, 5, -5, 3] });
     for (let k = 0; k < 4; k++) expect(Math.abs(a.f[k] - b.f[k])).toBeLessThan(1e-9);
   });
+  it("follows free energies that lie hundreds of kT apart, also that of a state without samples", () => {
+    // A constant added to the energies of a state is added to its free energy and changes nothing else.
+    const offsets = [0, 500, -300, 250];
+    for (const samples of [[400, 0, 400, 400], [400, 400, 400, 400]]) {
+      const data = harmonicOscillators(states, samples, 43);
+      const plain = mbarEstimate(data);
+      const moved = mbarEstimate({ ...data, u: data.u.map((column, k) => column.map((x) => x + offsets[k])) }, { initialF: [0, 0, 0, 0] });
+      expect(moved.converged).toBe(true);
+      for (let k = 0; k < 4; k++) {
+        expect(Math.abs(moved.f[k] - plain.f[k] - offsets[k])).toBeLessThan(1e-9);
+        expect(Math.abs(moved.dDeltaF[0][k] - plain.dDeltaF[0][k])).toBeLessThan(1e-9);
+      }
+    }
+  });
   it("has an overlap matrix whose rows sum to 1 and whose largest eigenvalue is 1", () => {
     const result = mbarEstimate(harmonicOscillators(states, [500, 500, 500, 500], 31));
     for (const row of result.overlap) expect(row.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
@@ -218,6 +260,18 @@ describe("mbarEstimate", () => {
     expectMatrix(result.deltaF, expected.MBAR.delta_f, 1e-10);
     expectMatrix(result.dDeltaF, expected.MBAR.d_delta_f, 1e-10);
     expectMatrix(result.overlap, expected.MBAR.overlap, 1e-10);
+  });
+  it("is right where the states hardly overlap and the errors are hundreds of kT", () => {
+    // 38 rows over 16 of 28 states; the answer was worked out to 50 digits, see the README of the fixtures.
+    const { n_k, u, from_first_state: exact } = JSON.parse(readFileSync(new URL("./__fixtures__/mbar-no-overlap.json", import.meta.url), "utf8")) as { n_k: number[]; u: number[][]; from_first_state: { delta_f: number[]; d_delta_f: number[] } };
+    const result = mbarEstimate({ lambdaNames: ["state"], states: n_k.map((_, k) => [k]), nK: n_k, u: u.map((row) => Float64Array.from(row)) });
+    expect(result.converged).toBe(true);
+    expect(Math.max(...exact.d_delta_f)).toBeGreaterThan(348);
+    for (let k = 0; k < n_k.length; k++) {
+      expect(Math.abs(result.deltaF[0][k] - exact.delta_f[k])).toBeLessThan(1e-8);
+      // Rounding of the free energies in the tenth digit moves an error of this size in the sixth.
+      expect(Math.abs(result.dDeltaF[0][k] - exact.d_delta_f[k])).toBeLessThan(5e-6 * Math.max(1, exact.d_delta_f[k]));
+    }
   });
   it("refuses input that cannot be used", () => {
     const data = harmonicOscillators(states, [10, 10, 10, 10], 37);

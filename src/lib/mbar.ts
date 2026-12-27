@@ -1,6 +1,7 @@
 import { barEstimate } from "./bar";
 import { matMul, pinvSymmetric, solveLinear, symmetricEigen, transpose, zeros } from "./numeric";
 import type { FreeEnergyMatrix, ReducedPotentials } from "./types";
+import { Weights } from "./weights";
 
 /**
  * Multistate Bennett acceptance ratio (Shirts and Chodera 2008). The solver and the error
@@ -8,6 +9,7 @@ import type { FreeEnergyMatrix, ReducedPotentials } from "./types";
  * neighbours, the "adaptive" scheme (each step takes the better of a self-consistent step and a
  * Newton-Raphson step) to a relative tolerance of 1e-12, one self-consistent step over all
  * states, and the asymptotic covariance by the eigen-decomposition of WᵀW. All energies in kT.
+ * The sums over the samples are taken from `Weights`, which computes the exponentials once.
  *
  * Not ported: pymbar falls back to L-BFGS-B when the adaptive scheme does not converge. Here the
  * result is then returned with `converged: false` and a warning.
@@ -42,128 +44,6 @@ export interface MbarResult extends FreeEnergyMatrix {
   warnings: string[];
 }
 
-/** Samples in rows: u[n * K + k] is the reduced potential of sample n at state k. */
-interface Problem {
-  K: number;
-  N: number;
-  u: Float64Array;
-  nK: number[];
-}
-
-/** log of the mixture denominator of every sample: log sum_k N_k exp(f_k - u_kn). */
-function logDenominators(p: Problem, f: number[]): Float64Array {
-  const { K, N, u, nK } = p;
-  const out = new Float64Array(N);
-  for (let n = 0; n < N; n++) {
-    const base = n * K;
-    let max = -Infinity;
-    for (let k = 0; k < K; k++) {
-      if (nK[k] === 0) continue;
-      const a = f[k] - u[base + k];
-      if (a > max) max = a;
-    }
-    let sum = 0;
-    for (let k = 0; k < K; k++) {
-      if (nK[k] === 0) continue;
-      sum += nK[k] * Math.exp(f[k] - u[base + k] - max);
-    }
-    out[n] = Math.log(sum) + max;
-  }
-  return out;
-}
-
-/** log sum_n exp(-logDenominator_n - u_kn) for every state: minus the self-consistent update of f. */
-function logNumerators(p: Problem, f: number[]): number[] {
-  const { K, N, u } = p;
-  const logDen = logDenominators(p, f);
-  const max = new Array<number>(K).fill(-Infinity);
-  for (let n = 0; n < N; n++) {
-    const base = n * K;
-    for (let k = 0; k < K; k++) {
-      const a = -logDen[n] - u[base + k];
-      if (a > max[k]) max[k] = a;
-    }
-  }
-  const sum = new Array<number>(K).fill(0);
-  for (let n = 0; n < N; n++) {
-    const base = n * K;
-    for (let k = 0; k < K; k++) sum[k] += Math.exp(-logDen[n] - u[base + k] - max[k]);
-  }
-  return sum.map((s, k) => Math.log(s) + max[k]);
-}
-
-function gradientFromLogNumerators(p: Problem, f: number[], logNum: number[]): number[] {
-  return f.map((fk, k) => -1 * p.nK[k] * (1 - Math.exp(fk + logNum[k])));
-}
-
-/** The weights W[n * K + k] = exp(f_k - u_kn - logDenominator_n). */
-function weights(p: Problem, f: number[]): Float64Array {
-  const { K, N, u } = p;
-  const logDen = logDenominators(p, f);
-  const w = new Float64Array(N * K);
-  for (let n = 0; n < N; n++) {
-    const base = n * K;
-    for (let k = 0; k < K; k++) w[base + k] = Math.exp(f[k] - u[base + k] - logDen[n]);
-  }
-  return w;
-}
-
-/** WᵀW as a K x K matrix, and the column sums of W. */
-function gram(w: Float64Array, K: number, N: number): { wtw: number[][]; columnSums: number[] } {
-  const acc = new Float64Array(K * K);
-  const sums = new Float64Array(K);
-  for (let n = 0; n < N; n++) {
-    const base = n * K;
-    for (let k = 0; k < K; k++) {
-      const wk = w[base + k];
-      sums[k] += wk;
-      const row = k * K;
-      for (let l = k; l < K; l++) acc[row + l] += wk * w[base + l];
-    }
-  }
-  const wtw = zeros(K, K);
-  for (let k = 0; k < K; k++) for (let l = k; l < K; l++) wtw[k][l] = wtw[l][k] = acc[k * K + l];
-  return { wtw, columnSums: Array.from(sums) };
-}
-
-function hessian(p: Problem, f: number[]): number[][] {
-  const { K, N, nK } = p;
-  const { wtw, columnSums } = gram(weights(p, f), K, N);
-  const h = zeros(K, K);
-  for (let k = 0; k < K; k++) {
-    for (let l = 0; l < K; l++) {
-      let value = wtw[k][l] * nK[k] * nK[l];
-      if (k === l) value -= columnSums[k] * nK[k];
-      h[k][l] = -1 * value;
-    }
-  }
-  return h;
-}
-
-/** pymbar `precondition_u_kn`: the same shift for all states of a sample, which leaves the solution unchanged. */
-function precondition(p: Problem, f: number[]): Problem {
-  const { K, N, nK } = p;
-  const u = Float64Array.from(p.u);
-  for (let n = 0; n < N; n++) {
-    const base = n * K;
-    let min = Infinity;
-    for (let k = 0; k < K; k++) if (u[base + k] < min) min = u[base + k];
-    for (let k = 0; k < K; k++) u[base + k] -= min;
-  }
-  const shifted: Problem = { K, N, u, nK };
-  const logDen = logDenominators(shifted, f);
-  const total = nK.reduce((a, b) => a + b, 0);
-  let dot = 0;
-  for (let k = 0; k < K; k++) dot += nK[k] * f[k];
-  const offset = dot / total;
-  for (let n = 0; n < N; n++) {
-    const base = n * K;
-    const shift = logDen[n] - offset;
-    for (let k = 0; k < K; k++) u[base + k] += shift;
-  }
-  return shifted;
-}
-
 interface AdaptiveResult {
   f: number[];
   converged: boolean;
@@ -173,82 +53,74 @@ interface AdaptiveResult {
 }
 
 /** pymbar `adaptive`: every state of the problem must have samples. f[0] stays 0. */
-function adaptive(p: Problem, start: number[], tol: number, maxIter: number): AdaptiveResult {
-  const K = p.K;
+function adaptive(weights: Weights, nK: number[], start: number[], tol: number, maxIter: number): AdaptiveResult {
+  const K = nK.length;
   const gamma = 1;
   const minScIter = 2;
-  let f = start.slice();
-  let logNum = logNumerators(p, f);
-  let g = gradientFromLogNumerators(p, f, logNum);
-  let newtonSteps = 0;
-  let selfConsistentSteps = 0;
-  for (let iteration = 0; iteration < maxIter; iteration++) {
-    // Newton-Raphson step. The Hessian has the null vector (1, ..., 1); with f[0] kept at 0 the
-    // remaining block is regular, which gives the same step as pymbar's least-squares solve.
-    let fNr: number[] | null = null;
+  /** Free energies, those one self-consistent step further, and the gradient at f, N_k (Σ_n W_nk - 1). */
+  interface Point {
+    f: number[];
+    update: number[];
+    g: number[];
+  }
+  const at = (f: number[]): Point => {
+    const { columnSums, update } = weights.evaluate(f);
+    return { f, update, g: columnSums.map((s, k) => -1 * nK[k] * (1 - s)) };
+  };
+  const norm = (p: Point): number => p.g.reduce((s, x) => s + x * x, 0);
+  /**
+   * Newton-Raphson step. The Hessian has the null vector (1, ..., 1); with f[0] kept at 0 the
+   * remaining block is regular, which gives the same step as pymbar's least-squares solve.
+   */
+  const newton = ({ f, g }: Point): number[] | null => {
+    const { wtw, columnSums } = weights.gram(f);
+    const hessian = wtw.map((row, k) => row.map((x, l) => -1 * (x * nK[k] * nK[l] - (k === l ? columnSums[k] * nK[k] : 0))));
     try {
-      const h = hessian(p, f);
-      const reduced = h.slice(1).map((row) => row.slice(1));
-      const step = solveLinear(reduced, g.slice(1));
+      const step = solveLinear(hessian.slice(1).map((row) => row.slice(1)), g.slice(1));
       const candidate = [f[0], ...step.map((s, i) => f[i + 1] - gamma * s)];
-      if (candidate.every(Number.isFinite)) fNr = candidate;
+      return candidate.every(Number.isFinite) ? candidate : null;
     } catch (error) {
       // A singular Hessian (states without overlap) leaves only the self-consistent step.
       if (!(error instanceof Error) || !error.message.startsWith("solveLinear")) throw error;
+      return null;
     }
-    // Self-consistent step.
-    const fSciRaw = logNum.map((x) => -x);
-    const fSci = fSciRaw.map((x) => x - fSciRaw[0]);
-    const logNumSci = logNumerators(p, fSci);
-    const gSci = gradientFromLogNumerators(p, fSci, logNumSci);
-    const normSci = gSci.reduce((s, x) => s + x * x, 0);
-    let logNumNr: number[] | null = null;
-    let gNr: number[] | null = null;
-    let normNr = Infinity;
-    if (fNr) {
-      logNumNr = logNumerators(p, fNr);
-      gNr = gradientFromLogNumerators(p, fNr, logNumNr);
-      normNr = gNr.reduce((s, x) => s + x * x, 0);
-      if (Number.isNaN(normNr)) normNr = Infinity;
-    }
-    const old = f;
-    if (normSci < normNr || selfConsistentSteps < minScIter || !fNr || !gNr || !logNumNr) {
-      f = fSci;
-      g = gSci;
-      logNum = logNumSci;
-      selfConsistentSteps++;
-    } else {
-      f = fNr;
-      g = gNr;
-      logNum = logNumNr;
-      newtonSteps++;
-    }
-    let maxDelta = 0;
-    let maxDiff = 0;
-    for (let k = 1; k < K; k++) {
-      const div = Math.abs(f[k]) < Math.min(1e-8, tol) ? 1 : Math.abs(f[k]);
-      const delta = Math.abs(f[k] - old[k]) / div;
-      if (!(delta <= maxDelta)) maxDelta = delta;
-      // Without a Newton-Raphson step there is nothing to compare the self-consistent step with.
-      const diff = fNr ? Math.abs(fSci[k] - fNr[k]) / div : 0;
-      if (!(diff <= maxDiff)) maxDiff = diff;
-    }
-    if (Number.isNaN(maxDelta) || (maxDelta < tol && maxDiff < Math.sqrt(tol))) {
-      return { f, converged: !Number.isNaN(maxDelta), iterations: iteration + 1, newtonSteps, selfConsistentSteps };
-    }
-  }
-  return { f, converged: false, iterations: maxIter, newtonSteps, selfConsistentSteps };
-}
+  };
 
-function toProblem(u: Float64Array[], nK: number[], states: number[]): Problem {
-  const K = states.length;
-  const N = u[0]?.length ?? 0;
-  const flat = new Float64Array(N * K);
-  for (let k = 0; k < K; k++) {
-    const src = u[states[k]];
-    for (let n = 0; n < N; n++) flat[n * K + k] = src[n];
+  let point = at(start.slice());
+  let newtonSteps = 0;
+  let selfConsistentSteps = 0;
+  for (let iteration = 0; iteration < maxIter; iteration++) {
+    const old = point;
+    const sci = at(old.update.map((x) => x - old.update[0]));
+    // The first steps are self-consistent whatever a Newton-Raphson step would give.
+    const forced = selfConsistentSteps < minScIter;
+    let fNr = forced ? null : newton(old);
+    point = sci;
+    if (fNr) {
+      const nr = at(fNr);
+      const normNr = norm(nr);
+      if (!(norm(sci) < (Number.isNaN(normNr) ? Infinity : normNr))) point = nr;
+    }
+    if (point === sci) selfConsistentSteps++;
+    else newtonSteps++;
+    const change = (a: number[], b: number[]): number => {
+      let largest = 0;
+      for (let k = 1; k < K; k++) {
+        const div = Math.abs(point.f[k]) < Math.min(1e-8, tol) ? 1 : Math.abs(point.f[k]);
+        const x = Math.abs(a[k] - b[k]) / div;
+        if (!(x <= largest)) largest = x;
+      }
+      return largest;
+    };
+    const maxDelta = change(point.f, old.f);
+    if (Number.isNaN(maxDelta)) return { f: point.f, converged: false, iterations: iteration + 1, newtonSteps, selfConsistentSteps };
+    if (maxDelta < tol) {
+      if (forced) fNr = newton(old);
+      // Without a Newton-Raphson step there is nothing to compare the self-consistent step with.
+      if (!fNr || change(sci.f, fNr) < Math.sqrt(tol)) return { f: point.f, converged: true, iterations: iteration + 1, newtonSteps, selfConsistentSteps };
+    }
   }
-  return { K, N, u: flat, nK: states.map((s) => nK[s]) };
+  return { f: point.f, converged: false, iterations: maxIter, newtonSteps, selfConsistentSteps };
 }
 
 /** MBAR over all states of one transformation. Returns free energies and errors in kT. */
@@ -291,36 +163,28 @@ export function mbarEstimate(data: ReducedPotentials, options: MbarOptions = {})
   let iterations = 0;
   let newtonSteps = 0;
   let selfConsistentSteps = 0;
+  let weights: Weights | null = null;
   if (sampled.length === 1) {
     f[sampled[0]] = 0;
   } else {
-    const sub = toProblem(data.u, data.nK, sampled);
     const start = sampled.map((k) => f[k] - f[sampled[0]]);
-    const solved = adaptive(precondition(sub, start), start, tol, maxIter);
+    weights = new Weights(data.u, data.nK, sampled, start);
+    const solved = adaptive(weights, sampled.map((k) => data.nK[k]), start, tol, maxIter);
     for (const [i, k] of sampled.entries()) f[k] = solved.f[i];
     ({ converged, iterations, newtonSteps, selfConsistentSteps } = solved);
     if (!converged) warnings.push(`MBAR did not converge to a relative change of ${tol} in ${iterations} steps; the free energies may be off.`);
   }
 
-  // One self-consistent step over all states gives f for states without samples too.
-  const all = toProblem(
-    data.u,
-    data.nK,
-    data.states.map((_, k) => k),
-  );
-  const updated = logNumerators(all, f).map((x) => -x);
-  for (let k = 0; k < K; k++) f[k] = updated[k] - updated[0];
+  // One self-consistent step over all states, as pymbar takes it. It also gives the free energies of the states without samples.
+  if (!weights || sampled.length < K) weights = new Weights(data.u, data.nK, data.states.map((_, k) => k), f);
+  const { update } = weights.evaluate(f);
+  for (let k = 0; k < K; k++) f[k] = update[k] - update[0];
 
-  // Weights and their normalisation (pymbar `check_w_normalized`, tolerance 1e-4).
-  const w = weights(all, f);
-  const { wtw, columnSums } = gram(w, K, N);
+  // The weights of a sample add up to 1 over the samples of all states by construction; those of
+  // a state add up to 1 at the solution (pymbar `check_w_normalized`, tolerance 1e-4).
+  const { wtw, columnSums } = weights.gram(f);
   const badColumn = columnSums.findIndex((s) => !(Math.abs(s - 1) <= 1e-4));
   if (badColumn >= 0) throw new Error(`MBAR: the weights of state ${badColumn + 1} add up to ${columnSums[badColumn]} instead of 1. This usually means the free energies are not converged.`);
-  for (let n = 0; n < N; n++) {
-    let rowSum = 0;
-    for (let k = 0; k < K; k++) rowSum += w[n * K + k] * data.nK[k];
-    if (!(Math.abs(rowSum - 1) <= 1e-4)) throw new Error(`MBAR: the weights of sample ${n + 1} add up to ${rowSum} instead of 1. This usually means the free energies are not converged.`);
-  }
 
   // Covariance Θ = V Σ (I - Σ Vᵀ N V Σ)⁺ Σ Vᵀ with WᵀW = V Σ² Vᵀ (pymbar "svd-ew").
   const eig = symmetricEigen(wtw);

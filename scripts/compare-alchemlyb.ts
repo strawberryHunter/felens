@@ -2,6 +2,7 @@
  * Compares FELens with alchemlyb, value by value, on the GROMACS and AMBER data sets of alchemtest.
  *
  *   1. python scripts/reference/alchemlyb_ref.py validation/reference     (needs alchemlyb, alchemtest)
+ *      python scripts/reference/mbar_exact.py validation/reference LEG       (needs mpmath; see below)
  *   2. npm run compare-alchemlyb -- validation/reference [--write validation/alchemlyb-gromacs.md]
  * and for AMBER
  *   1. python scripts/reference/alchemlyb_ref.py validation/reference-amber amber
@@ -16,6 +17,8 @@
  *   - the forward and backward convergence in tenths;
  *   - that a file alchemlyb refuses is refused by FELens too.
  * It exits with code 1 when a difference is above the limits below.
+ * mbar_exact.py adds the MBAR answer to 50 digits to the reference of a leg with few rows. It was
+ * run for expanded_ensemble_case_1.AllStates and expanded_ensemble_case_2.AllStates.
  */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -35,10 +38,11 @@ const READ_LIMIT = 1e-12;
 const ESTIMATE_LIMIT: Record<EstimatorName, number> = { TI: 1e-10, BAR: 1e-8, MBAR: 1e-8 };
 /**
  * When the reference itself gives an error above 10 kT the states do not overlap and the MBAR
- * equations are ill-conditioned: two converged solvers then agree less closely. Measured on
- * expanded_ensemble_case_2 after decorrelation (38 rows over 16 states, errors up to 348 kT):
- * gradient norm 2.5e-11 for pymbar and 2.0e-11 for FELens, free energies 2e-9 kT apart.
- * The limit is then relative to max(1, |value|), because the errors are hundreds of kT.
+ * equations are ill-conditioned: two converged solvers then agree less closely. The limit is then
+ * relative to max(1, |value|), because the errors are hundreds of kT, and the reference is the
+ * answer worked out to 50 digits where scripts/reference/mbar_exact.py has added it. For
+ * expanded_ensemble_case_2 after decorrelation (38 rows over 16 states, errors up to 349 kT) the
+ * errors of pymbar are 4.4e-4 kT from that answer, more than this limit allows.
  */
 const ILL_CONDITIONED_ERROR = 10;
 const ILL_CONDITIONED_LIMIT = 1e-6;
@@ -78,6 +82,8 @@ interface EstimatorRef {
   delta_f: (number | null)[][];
   d_delta_f: (number | null)[][];
   overlap?: (number | null)[][];
+  /** The answer to 50 digits, where mbar_exact.py has worked it out. */
+  exact?: { delta_f: number[][]; d_delta_f: number[][] };
   seconds: number;
   /** Set when the reference was not computed with the default settings of alchemlyb. */
   note?: string;
@@ -295,9 +301,15 @@ for (const legFile of legFiles) {
     const largestRefError = Math.max(0, ...ref.d_delta_f.flat().filter((x): x is number => x !== null));
     if (largestRefError > ILL_CONDITIONED_ERROR) {
       limit = ILL_CONDITIONED_LIMIT;
-      worst = Math.max(matrixDifference(ours.deltaF, ref.delta_f, true), matrixDifference(ours.dDeltaF, ref.d_delta_f, true));
+      const { delta_f, d_delta_f } = ref.exact ?? ref;
+      worst = Math.max(matrixDifference(ours.deltaF, delta_f, true), matrixDifference(ours.dDeltaF, d_delta_f, true));
       if (ref.overlap && ours.overlap) worst = Math.max(worst, matrixDifference(ours.overlap, ref.overlap, true));
-      notes.push(`${label} ${name}${what}: the reference has errors up to ${largestRefError.toFixed(0)} kT (states without overlap), so the limit ${ILL_CONDITIONED_LIMIT} relative to max(1, |value|) was used; the difference is ${cell} kT, relative ${fmt(worst)}`);
+      notes.push(`${label} ${name}${what}: the reference has errors up to ${largestRefError.toFixed(0)} kT (states without overlap), so the limit ${ILL_CONDITIONED_LIMIT} relative to max(1, |value|) was used${ref.exact ? " against the answer worked out to 50 digits" : ""}; the largest relative difference is ${fmt(worst)}`);
+    }
+    if (ref.exact) {
+      const { delta_f, d_delta_f } = ref.exact;
+      const theirs = `${fmt(matrixDifference(ref.delta_f as number[][], delta_f))} / ${fmt(matrixDifference(ref.d_delta_f as number[][], d_delta_f))}`;
+      notes.push(`${label} ${name}${what}: from the answer worked out to 50 digits FELens is ${fmt(matrixDifference(ours.deltaF, delta_f))} / ${fmt(matrixDifference(ours.dDeltaF, d_delta_f))} kT away, alchemlyb ${theirs} kT`);
     }
     if (!(worst <= limit)) failures.push(`${label} ${name}${what}: differs by ${cell} kT (limit ${limit})`);
     return cell;

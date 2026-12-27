@@ -26,5 +26,11 @@ the `dhdl.xvg` that `gmx energy -odh` wrote from it (for `separate`, the one mdr
 without the `#` comment lines, which name the machine. They are 0.6 ps long: test files for the
 reader, not free energies.
 
+`mbar-no-overlap.json`: the reduced potentials (kT) of the 38 rows that alchemlyb keeps when it
+thins the data set `expanded_ensemble_case_2` of alchemtest 1.0.0 (GROMACS, 300 K; CC0), as
+`u[state][row]`, the number of rows drawn from each of the 28 states, and the MBAR free energies
+and errors from the first state (kT), worked out to 50 digits. Most of those states hardly overlap.
+Written by `scripts/reference/mbar_exact.py`.
+
 `harmonic.ts`: seeded samples of harmonic oscillators, whose free energy differences are known
 exactly.
