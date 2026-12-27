@@ -7,9 +7,10 @@
 // In every browser it opens the benzene sample of the page and drops three folders of the test
 // fixtures (GROMACS dhdl.xvg, GROMACS .edr, AMBER output) and every EXTRA_FOLDER, downloads the
 // table of results as CSV in kT and compares the numbers with those of Chrome. For the sample it
-// also exports a figure as SVG and as PNG. With --out the CSV files are kept, with a report.json
-// that names the system and the browsers; compare-systems.cjs compares such folders. --browsers
-// takes names out of Chrome, Edge, Firefox and WebKit ("Chrome,Edge"); without it Edge is left out.
+// also exports a figure as SVG and as PNG. With --out the CSV files are kept, with a picture of the
+// page per browser (fonts differ between systems) and a report.json that names the system and the
+// browsers; compare-systems.cjs compares such folders. --browsers takes names out of Chrome, Edge,
+// Firefox and WebKit ("Chrome,Edge"); without it Edge is left out.
 // Needs playwright-core (npm install --no-save playwright-core), an installed Chrome, and the
 // Firefox and WebKit builds of Playwright (npx playwright install firefox webkit).
 // No window is opened and the pointer is not used.
@@ -151,6 +152,7 @@ async function runIn(browserSpec) {
           if (!svg.bytes.toString("utf8").includes("<svg")) report.problems.push(`${input.name}: the exported SVG holds no <svg`);
           if (!(png.bytes[0] === 0x89 && png.bytes.toString("latin1", 1, 4) === "PNG")) report.problems.push(`${input.name}: the exported PNG is not a PNG`);
           report.notes.push(`figure export: ${svg.name} ${svg.bytes.length} bytes, ${png.name} ${png.bytes.length} bytes`);
+          if (outDir) await page.screenshot({ path: path.join(outDir, `${browserSpec.name.toLowerCase()}-page.png`), fullPage: true });
         }
       } catch (error) {
         report.problems.push(`${input.name}: ${String(error.message || error).split("\n")[0].slice(0, 200)}`);
