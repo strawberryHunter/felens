@@ -56,14 +56,15 @@ interest.
 | 100,025 | 2,100,525 | 382 MB | 12 s | 1.2 GB | 76 s | 3.6 GB |
 | 200,050 | 4,201,050 | 765 MB | 24 s | 2.1 GB | 3.9 min | 4.7 GB |
 | 300,075 | 6,301,575 | 1,149 MB | 38 s | 3.0 GB | 8.5 min | 7.0 GB |
-| 400,100 | 8,402,100 | 1,533 MB | 38 s | 3.9 GB | stopped at once | |
+| 400,100 | 8,402,100 | 1,533 MB | 38 to 85 s | 3.9 GB | stopped at once | |
 | 800,200 | 16,804,200 | 3,068 MB | 67 s | 7.4 GB | not tried | |
 | 1,600,400 | 33,608,400 | 6,151 MB | 2.9 min | 10.8 GB | not tried | |
 
-Every size was run once with 0.4.0, the first three times. Other programs ran on the machine
-meanwhile (load average 8 to 13 on 14 cores; 2.5 to 4 when 0.3.0 was measured on 2026-12-26, on
-its public page). For scale: a window of 10 ns that writes its free-energy data every 0.1 ps has
-100,000 rows.
+Every size was run once with 0.4.0, but the first three times (0.8 s each) and that of 1,533 MB
+four times, twice of them on the public page: 38, 50, 54 and 85 s. Other calculations ran on the
+machine meanwhile (load average 8 to 14 on 14 cores), and the times of all rows depend on them as
+much. When 0.3.0 was measured, on 2026-12-26 on its public page, the load average was 2.5 to 4.
+For scale: a window of 10 ns that writes its free-energy data every 0.1 ps has 100,000 rows.
 
 With "Drop the start before equilibration" ticked afterwards, the new results were on the page
 after 0.2 s for the data set itself, 3.6 s for the copy of 382 MB and 25 s for that of 1,533 MB.

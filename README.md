@@ -126,7 +126,7 @@ The page gives the same numbers in Chrome, Firefox and WebKit (the engine of Saf
 inputs the results differ by at most 6.2e-13 kT between the browsers. In Chrome on a laptop the
 benzene set (21 windows, 84,021 rows) takes 0.8 s, a copy of it with 100,000 rows per window
 (382 MB of files) 12 s and 1.2 GB of memory, and one with 1.6 million rows per window (6.2 GB of
-files) 2.9 min and 10.8 GB. The versions, the table and the commands are in
+files) about 3 min and 10.8 GB. The versions, the table and the commands are in
 [validation/browsers-and-cost.md](validation/browsers-and-cost.md).
 
 Where FELens differs from alchemlyb on purpose:
