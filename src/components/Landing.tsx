@@ -52,7 +52,7 @@ export function Landing({ onFiles, onFolder, onSample, busy, error, dragging }: 
       <dl className="animate-fade-up mt-10 grid gap-x-8 gap-y-5 text-[13.5px] leading-relaxed [animation-delay:160ms] sm:grid-cols-3">
         <div>
           <dt className="font-semibold text-ink">Same numbers as alchemlyb</dt>
-          <dd className="mt-1 text-muted">Compared with alchemlyb 2.5 and pymbar 4 on 247 GROMACS and 109 AMBER public files: every ΔG agrees within 1e-9 kT. The .edr reader is checked against gmx energy.</dd>
+          <dd className="mt-1 text-muted">Compared with alchemlyb 2.5 and pymbar 4 on 247 GROMACS and 109 AMBER public files: every ΔG agrees within 1e-8 kT. The .edr reader is checked against gmx energy.</dd>
         </div>
         <div>
           <dt className="font-semibold text-ink">Your files stay here</dt>

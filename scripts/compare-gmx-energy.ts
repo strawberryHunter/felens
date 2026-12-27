@@ -31,9 +31,9 @@ import { printed4f, printed8 } from "./lib/printed";
 
 /**
  * Largest difference allowed between ΔG (or its error) from the .edr and from alchemlyb on the
- * GROMACS table, in kT, relative to max(1, |value|). The table holds eight digits of every
+ * GROMACS table, in kT. The table holds eight digits of every
  * value, the .edr the 4-byte float itself, so the inputs differ by up to 5e-8 of a value.
- * Measured on the runs of make_edr_runs.py: 5e-8 kT at most.
+ * Measured on the runs of make_edr_runs.py: 9e-8 kT at most.
  */
 const ESTIMATE_LIMIT = 1e-6;
 const ESTIMATORS: EstimatorName[] = ["TI", "BAR", "MBAR"];
@@ -250,9 +250,9 @@ for (const root of roots) {
           cells[key] = `FELens: ${analysis.unavailable[name] ?? "no result"}`;
           fail(`${gromacs} · ${set}: ${name} (${label}) has a reference but no FELens result`);
         } else {
-          const dF = Math.abs(mine.total.deltaF - theirs.delta_f) / Math.max(1, Math.abs(theirs.delta_f));
+          const dF = Math.abs(mine.total.deltaF - theirs.delta_f);
           // An error that is not a number on both sides (BAR between states without overlap) counts as the same.
-          const dE = theirs.d_delta_f === null ? (Number.isFinite(mine.total.dDeltaF) ? Infinity : 0) : Math.abs(mine.total.dDeltaF - theirs.d_delta_f) / Math.max(1, Math.abs(theirs.d_delta_f));
+          const dE = theirs.d_delta_f === null ? (Number.isFinite(mine.total.dDeltaF) ? Infinity : 0) : Math.abs(mine.total.dDeltaF - theirs.d_delta_f);
           cells[key] = `${sci(dF)} / ${theirs.d_delta_f === null && dE === 0 ? "both not a number" : sci(dE)}`;
           // The thinned rows can differ where the eight digits move a statistical inefficiency across a whole number.
           const sameRows = label === "all" || keptCompared === keptSame;
@@ -276,7 +276,7 @@ function summary(edr: EdrFreeEnergy): string {
   return parts.join(", ");
 }
 
-say("Reference: `gmx energy -odh` of the GROMACS version that made each run. Energies in the files are kJ/mol; the estimator differences are in kT at 300 K, relative to max(1, |value|).");
+say("Reference: `gmx energy -odh` of the GROMACS version that made each run. Energies in the files are kJ/mol; the estimator differences are absolute, in kT at 300 K.");
 say();
 for (const version of versions) say(`- ${version}`);
 say();

@@ -1,6 +1,6 @@
 # FELens .edr reader against gmx energy
 
-Reference: `gmx energy -odh` of the GROMACS version that made each run. Energies in the files are kJ/mol; the estimator differences are in kT at 300 K, relative to max(1, |value|).
+Reference: `gmx energy -odh` of the GROMACS version that made each run. Energies in the files are kJ/mol; the estimator differences are absolute, in kT at 300 K.
 
 - GROMACS 2025.4-conda_forge (tables read by alchemlyb 2.5.0, pymbar 4.0.3)
 - GROMACS 2024.5-conda_forge (tables read by alchemlyb 2.5.0, pymbar 4.0.3)
@@ -61,13 +61,13 @@ Energy files without values to read (4), with what FELens says:
 
 | GROMACS · leg | files | rows | TI, all rows | BAR, all rows | MBAR, all rows | TI, thinned | BAR, thinned | MBAR, thinned |
 |---|---|---|---|---|---|---|---|---|
-| 2025.4-conda_forge · expanded | 1 | 1001 | 8.2e-9 / 7.6e-11 | 1.2e-9 / both not a number | 3.7e-9 / 6.4e-10 | 8.8e-9 / 5.3e-9 | 4.7e-8 / both not a number | 1.8e-10 / 1.6e-9 |
-| 2025.4-conda_forge · npt | 6 | 3006 | 1.2e-9 / 3.8e-11 | 2.2e-10 / 4.3e-10 | 5.1e-10 / 4.6e-10 | 1.5e-9 / 9.8e-10 | 6.6e-9 / 8.1e-9 | 1.9e-9 / 3.3e-9 |
-| 2025.4-conda_forge · nvt | 6 | 3006 | no data | 7.4e-10 / 2.6e-10 | 5.9e-10 / 7.9e-11 | no data | 9.1e-10 / 6.1e-10 | 4.6e-10 / 3.2e-9 |
-| 2024.5-conda_forge · expanded | 1 | 1001 | 2.3e-9 / 1.6e-9 | 8.6e-10 / 1.8e-10 | 9.4e-10 / 3.6e-10 | 1.4e-11 / 1.7e-10 | 1.1e-9 / 2.6e-10 | 1.2e-9 / 4.8e-10 |
-| 2024.5-conda_forge · npt | 6 | 3006 | 1.3e-9 / 7.1e-11 | 1.5e-10 / 8.9e-10 | 4.0e-10 / 9.1e-10 | 1.1e-9 / 7.2e-10 | 1.3e-10 / 1.6e-9 | 1.2e-9 / 4.2e-9 |
-| 2024.5-conda_forge · nvt | 6 | 3006 | no data | 8.7e-10 / 1.7e-11 | 2.7e-10 / 4.2e-11 | no data | 6.7e-9 / 5.6e-9 | 3.2e-9 / 1.7e-8 |
+| 2025.4-conda_forge · expanded | 1 | 1001 | 1.2e-8 / 1.1e-10 | 6.7e-9 / both not a number | 3.3e-8 / 6.4e-10 | 4.8e-8 / 3.2e-8 | 6.4e-8 / both not a number | 1.8e-9 / 2.0e-9 |
+| 2025.4-conda_forge · npt | 6 | 3006 | 1.6e-8 / 3.8e-11 | 2.5e-9 / 4.3e-10 | 6.1e-9 / 4.6e-10 | 2.0e-8 / 9.8e-10 | 9.0e-8 / 8.4e-9 | 3.1e-8 / 3.3e-9 |
+| 2025.4-conda_forge · nvt | 6 | 3006 | no data | 9.2e-9 / 2.6e-10 | 7.5e-9 / 7.9e-11 | no data | 1.2e-8 / 6.3e-10 | 7.2e-9 / 3.2e-9 |
+| 2024.5-conda_forge · expanded | 1 | 1001 | 2.7e-8 / 1.6e-9 | 8.8e-9 / 1.8e-10 | 1.0e-8 / 3.6e-10 | 1.6e-10 / 1.7e-10 | 1.1e-8 / 2.6e-10 | 1.2e-8 / 4.8e-10 |
+| 2024.5-conda_forge · npt | 6 | 3006 | 1.6e-8 / 7.1e-11 | 1.8e-9 / 8.9e-10 | 4.6e-9 / 9.1e-10 | 1.4e-8 / 7.2e-10 | 1.6e-9 / 1.6e-9 | 1.7e-8 / 4.2e-9 |
+| 2024.5-conda_forge · nvt | 6 | 3006 | no data | 7.4e-9 / 1.7e-11 | 2.7e-9 / 4.2e-11 | no data | 6.6e-8 / 6.1e-9 | 4.6e-8 / 1.8e-8 |
 
-Thinning keeps the same number of rows as alchemlyb in 40 of 40 tables. Largest ΔG difference: 4.7e-8 kT.
+Thinning keeps the same number of rows as alchemlyb in 40 of 40 tables. Largest ΔG difference: 9.0e-8 kT.
 
 No difference above the limits.

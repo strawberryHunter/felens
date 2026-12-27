@@ -1,18 +1,18 @@
-Reference: alchemlyb 2.5.0, pymbar 4.0.3, alchemtest 1.0.0. All differences are in kT, relative to max(1, |value|).
+Reference: alchemlyb 2.5.0, pymbar 4.0.3, alchemtest 1.0.0. FELens ran under Node.js v22.24.0; the last digits of the differences depend on its version. Differences of ΔF and of its error are absolute, in kT.
 
 Reading and the estimators on all rows. The estimator cells give the largest difference of ΔF / of its error (/ of the MBAR overlap matrix) over all pairs of states.
 
 | data set / leg | files | values read | not identical | TI | BAR | MBAR |
 |---|---|---|---|---|---|---|
-| amber_bace / complex-decharge | 5 | 25000 | 0 | 6.4e-16 / 6.9e-18 | 1.1e-15 / 2.3e-16 | 6.6e-16 / 3.2e-16 / 1.9e-15 |
-| amber_bace / complex-recharge | 5 | 25000 | 0 | 7.9e-16 / 1.0e-17 | 1.8e-15 / 2.5e-16 | 8.9e-16 / 3.4e-16 / 6.7e-16 |
-| amber_bace / complex-vdw | 12 | 102000 | 0 | 5.7e-16 / 2.8e-17 | 4.1e-15 / 5.6e-16 | 2.7e-15 / 1.8e-16 / 3.9e-16 |
-| amber_bace / solvated-decharge | 5 | 25000 | 0 | 4.1e-16 / 1.4e-17 | 9.0e-16 / 2.4e-16 | 9.3e-16 / 2.4e-16 / 1.4e-15 |
-| amber_bace / solvated-recharge | 5 | 25000 | 0 | 8.9e-16 / 1.2e-17 | 4.4e-16 / 7.4e-16 | 8.9e-16 / 2.3e-16 / 7.5e-16 |
-| amber_bace / solvated-vdw | 12 | 102000 | 0 | 1.0e-15 / 2.8e-17 | 5.9e-15 / 4.9e-16 | 3.6e-15 / 2.6e-16 / 5.3e-16 |
-| amber_bace_improper / vdw | 12 | 95000 | 0 | 8.3e-16 / 4.2e-17 | both refuse | 3.0e-15 / 1.8e-15 / 1.2e-15 |
-| amber_simplesolvated / charge | 5 | 7500 | 0 | 4.8e-16 / 4.2e-17 | no reference | no reference |
-| amber_simplesolvated / vdw | 12 | 18000 | 0 | 5.3e-15 / 5.6e-17 | no reference | no reference |
+| amber_bace / complex-decharge | 5 | 25000 | 0 | 1.8e-15 / 6.9e-18 | 3.6e-15 / 2.3e-16 | 2.7e-15 / 3.2e-16 / 1.9e-15 |
+| amber_bace / complex-recharge | 5 | 25000 | 0 | 2.2e-15 / 1.0e-17 | 3.1e-15 / 2.5e-16 | 1.8e-15 / 3.4e-16 / 6.7e-16 |
+| amber_bace / complex-vdw | 12 | 102000 | 0 | 1.3e-15 / 2.8e-17 | 6.2e-15 / 5.6e-16 | 2.7e-15 / 1.6e-16 / 3.9e-16 |
+| amber_bace / solvated-decharge | 5 | 25000 | 0 | 1.8e-15 / 1.4e-17 | 2.2e-15 / 2.4e-16 | 3.6e-15 / 2.4e-16 / 1.4e-15 |
+| amber_bace / solvated-recharge | 5 | 25000 | 0 | 1.3e-15 / 1.2e-17 | 4.4e-16 / 7.4e-16 | 8.9e-16 / 2.3e-16 / 7.5e-16 |
+| amber_bace / solvated-vdw | 12 | 102000 | 0 | 1.3e-15 / 2.8e-17 | 7.1e-15 / 4.9e-16 | 7.1e-15 / 2.4e-16 / 5.3e-16 |
+| amber_bace_improper / vdw | 12 | 95000 | 0 | 3.6e-15 / 4.2e-17 | both refuse | 7.1e-15 / 1.6e-15 / 1.4e-15 |
+| amber_simplesolvated / charge | 5 | 7500 | 0 | 2.8e-14 / 4.2e-17 | no reference | no reference |
+| amber_simplesolvated / vdw | 12 | 18000 | 0 | 7.1e-15 / 5.6e-17 | no reference | no reference |
 | amber_testfiles / high_and_wrong_number_of_mbar_windows | 1 | 0 | 0 | no reference | no reference | no reference |
 | amber_testfiles / no_atomic_section | 1 | 0 | 0 | no reference | no reference | no reference |
 | amber_testfiles / no_control_data | 1 | 0 | 0 | no reference | no reference | no reference |
@@ -25,8 +25,8 @@ Reading and the estimators on all rows. The estimator cells give the largest dif
 | amber_testfiles / no_useful_data | 1 | 0 | 0 | no reference | no reference | no reference |
 | amber_testfiles / none_in_mbar | 1 | 0 | 0 | no reference | no reference | no reference |
 | amber_testfiles / not_finished_run | 1 | 47 | 0 | no reference | no reference | no reference |
-| amber_tyk2 / complex | 12 | 510036 | 0 | 2.1e-15 / 2.8e-17 | 2.2e-15 / 3.3e-15 | 3.8e-15 / 4.5e-15 / 5.7e-15 |
-| amber_tyk2 / solvated | 12 | 510036 | 0 | 2.3e-15 / 8.3e-17 | 5.6e-15 / 2.5e-15 | 8.0e-15 / 3.4e-15 / 6.2e-15 |
+| amber_tyk2 / complex | 12 | 510036 | 0 | 6.4e-14 / 2.8e-17 | 1.4e-14 / 3.3e-15 | 7.1e-14 / 4.5e-15 / 5.7e-15 |
+| amber_tyk2 / solvated | 12 | 510036 | 0 | 5.0e-14 / 8.3e-17 | 7.1e-15 / 2.5e-15 | 2.1e-13 / 1.7e-15 / 6.2e-15 |
 
 Total: 109 files, 1444643 values read and compared, 0 not bit-identical, largest relative difference 0.
 
@@ -49,15 +49,15 @@ Decorrelation and convergence. "Rows kept" counts the files whose kept rows are 
 
 | data set / leg | rows kept, dH/dλ | rows kept, u_nk | rows kept with burn-in removal | TI on kept rows | BAR on kept rows | MBAR on kept rows | convergence |
 |---|---|---|---|---|---|---|---|
-| amber_bace / complex-decharge | 5 of 5 | 5 of 5 | 10 of 10 | 5.1e-16 / 1.4e-17 | 4.3e-16 / 3.2e-16 | 0 / 1.6e-16 / 1.0e-15 | 4.0e-16 / 6.1e-16 / 6.0e-16 |
-| amber_bace / complex-recharge | 5 of 5 | 5 of 5 | 10 of 10 | 2.9e-16 / 3.5e-18 | 2.2e-15 / 1.4e-15 | 8.9e-16 / 4.0e-16 / 5.6e-16 | 7.2e-16 / 1.0e-15 / 2.9e-16 |
-| amber_bace / complex-vdw | 12 of 12 | 12 of 12 | 24 of 24 | 2.4e-16 / 2.8e-17 | 6.0e-15 / 6.9e-16 | 3.3e-15 / 2.5e-16 / 8.6e-16 | 5.7e-16 / 1.7e-15 / 4.8e-15 |
-| amber_bace / solvated-decharge | 5 of 5 | 5 of 5 | 10 of 10 | 4.1e-16 / 6.9e-18 | 6.2e-16 / 2.0e-16 | 9.8e-16 / 1.8e-16 / 1.3e-15 | 3.8e-16 / 3.8e-16 / 3.9e-16 |
-| amber_bace / solvated-recharge | 5 of 5 | 5 of 5 | 10 of 10 | 4.6e-16 / 6.9e-18 | 2.2e-15 / 1.1e-15 | 1.2e-15 / 4.1e-16 / 1.4e-15 | 5.8e-16 / 1.3e-15 / 4.4e-16 |
-| amber_bace / solvated-vdw | 12 of 12 | 12 of 12 | 24 of 24 | 3.3e-16 / 2.1e-17 | 3.0e-15 / 4.6e-16 | 2.3e-15 / 1.4e-16 / 6.1e-16 | 5.9e-16 / 1.9e-15 / 2.8e-15 |
-| amber_bace_improper / vdw | 12 of 12 | 11 of 11 | 23 of 23 | 8.0e-16 / 2.8e-17 | both refuse | 7.1e-15 / 1.8e-15 / 2.0e-15 | 3.9e-16 / both refuse / alchemlyb failed |
-| amber_simplesolvated / charge | 5 of 5 | 0 of 0 | 5 of 5 | 4.8e-16 / 5.6e-17 | no reference | no reference | 4.2e-16 / no reference / no reference |
-| amber_simplesolvated / vdw | 12 of 12 | 0 of 0 | 12 of 12 | 3.5e-15 / 8.3e-17 | no reference | no reference | 3.0e-15 / no reference / no reference |
+| amber_bace / complex-decharge | 5 of 5 | 5 of 5 | 10 of 10 | 8.9e-16 / 1.4e-17 | 2.7e-15 / 3.2e-16 | 0 / 1.6e-16 / 1.0e-15 | 3.6e-15 / 5.3e-15 / 5.3e-15 |
+| amber_bace / complex-recharge | 5 of 5 | 5 of 5 | 10 of 10 | 8.9e-16 / 3.5e-18 | 2.7e-15 / 1.4e-15 | 8.9e-16 / 4.0e-16 / 5.6e-16 | 2.2e-15 / 3.1e-15 / 8.9e-16 |
+| amber_bace / complex-vdw | 12 of 12 | 12 of 12 | 24 of 24 | 4.4e-16 / 2.8e-17 | 6.2e-15 / 6.9e-16 | 7.1e-15 / 2.5e-16 / 8.6e-16 | 1.3e-15 / 4.9e-15 / 1.2e-14 |
+| amber_bace / solvated-decharge | 5 of 5 | 5 of 5 | 10 of 10 | 1.8e-15 / 6.9e-18 | 1.8e-15 / 2.0e-16 | 3.6e-15 / 1.8e-16 / 1.3e-15 | 3.6e-15 / 3.6e-15 / 5.3e-15 |
+| amber_bace / solvated-recharge | 5 of 5 | 5 of 5 | 10 of 10 | 8.9e-16 / 6.9e-18 | 2.7e-15 / 1.1e-15 | 1.8e-15 / 4.1e-16 / 1.4e-15 | 1.8e-15 / 4.0e-15 / 1.3e-15 |
+| amber_bace / solvated-vdw | 12 of 12 | 12 of 12 | 24 of 24 | 8.9e-16 / 2.1e-17 | 6.2e-15 / 4.6e-16 | 4.4e-15 / 1.4e-16 / 6.1e-16 | 2.2e-15 / 7.1e-15 / 1.3e-14 |
+| amber_bace_improper / vdw | 12 of 12 | 11 of 11 | 23 of 23 | 3.6e-15 / 2.8e-17 | both refuse | 2.5e-14 / 2.1e-15 / 1.2e-15 | 5.3e-15 / both refuse / alchemlyb failed |
+| amber_simplesolvated / charge | 5 of 5 | 0 of 0 | 5 of 5 | 2.8e-14 / 5.6e-17 | no reference | no reference | 4.3e-14 / no reference / no reference |
+| amber_simplesolvated / vdw | 12 of 12 | 0 of 0 | 12 of 12 | 8.0e-15 / 8.3e-17 | no reference | no reference | 2.0e-14 / no reference / no reference |
 | amber_testfiles / high_and_wrong_number_of_mbar_windows | 0 of 0 | 0 of 0 | 0 of 0 | no reference | no reference | no reference | no reference / no reference / no reference |
 | amber_testfiles / no_atomic_section | 0 of 0 | 0 of 0 | 0 of 0 | no reference | no reference | no reference | no reference / no reference / no reference |
 | amber_testfiles / no_control_data | 0 of 0 | 0 of 0 | 0 of 0 | no reference | no reference | no reference | no reference / no reference / no reference |
@@ -70,11 +70,11 @@ Decorrelation and convergence. "Rows kept" counts the files whose kept rows are 
 | amber_testfiles / no_useful_data | 0 of 0 | 0 of 0 | 0 of 0 | no reference | no reference | no reference | no reference / no reference / no reference |
 | amber_testfiles / none_in_mbar | 0 of 0 | 0 of 0 | 0 of 0 | no reference | no reference | no reference | no reference / no reference / no reference |
 | amber_testfiles / not_finished_run | 1 of 1 | 1 of 1 | 2 of 2 | no reference | no reference | no reference | no reference / no reference / no reference |
-| amber_tyk2 / complex | 12 of 12 | 12 of 12 | 24 of 24 | 1.8e-15 / 6.9e-17 | 1.8e-15 / 5.6e-15 | 8.6e-15 / 1.7e-15 / 6.2e-15 | 1.0e-15 / 4.2e-16 / 8.6e-15 |
-| amber_tyk2 / solvated | 12 of 12 | 12 of 12 | 24 of 24 | 1.7e-15 / 8.3e-17 | 2.9e-15 / 1.1e-14 | 5.6e-15 / 2.4e-15 / 5.7e-15 | 9.9e-16 / 4.2e-16 / 6.5e-15 |
+| amber_tyk2 / complex | 12 of 12 | 12 of 12 | 24 of 24 | 5.7e-14 / 6.9e-17 | 1.4e-14 / 5.6e-15 | 2.8e-13 / 2.9e-15 / 8.5e-15 | 5.0e-14 / 2.1e-14 / 3.6e-13 |
+| amber_tyk2 / solvated | 12 of 12 | 12 of 12 | 24 of 24 | 3.6e-14 / 8.3e-17 | 2.1e-14 / 1.1e-14 | 1.7e-13 / 2.4e-15 / 5.7e-15 | 5.0e-14 / 2.1e-14 / 3.3e-13 |
 
 Total: the kept rows are the same in 359 of 359 decorrelations.
-Limits: values read 1e-12 (relative); ΔF and errors TI 1e-10, BAR 1e-8, MBAR 1e-8 kT; 0.000001 where the reference error is above 10 kT.
+Limits: values read 1e-12 (relative); ΔF and errors TI 1e-10, BAR 1e-8, MBAR 1e-8 kT; 0.000001 relative to max(1, |value|) where the reference error is above 10 kT.
 
 Notes on the reference:
 - amber_bace_improper / vdw MBAR: alchemlyb MBAR() with its default start from BAR raised ValueError: Shape of passed values is (10, 10), indices imply (11, 11); the reference is MBAR(initial_f_k=None)

@@ -56,12 +56,12 @@ all nine GROMACS data sets of alchemtest 1.0.0 (247 files):
 | | result |
 |---|---|
 | values read from the files | 15,310,949 compared, all bit-identical |
-| TI: ΔG and its error, every pair of states | within 7.5e-15 kT |
-| BAR | within 1.5e-14 kT |
-| MBAR: ΔG, its error, overlap matrix | within 3.7e-12 kT |
+| TI: ΔG and its error, every pair of states | within 4.3e-14 kT |
+| BAR | within 2.1e-14 kT |
+| MBAR: ΔG, its error, overlap matrix | within 4.1e-12 kT |
 | rows kept by thinning, with and without burn-in removal | the same rows in 982 of 982 cases |
-| estimators on the thinned rows | within 3.7e-12 kT; one ill-conditioned fit (two rows per state) at 2.5e-10 kT |
-| forward and backward convergence | within 1.8e-12 kT |
+| estimators on the thinned rows | within 3.7e-12 kT; in one ill-conditioned fit (two rows per state, errors up to 349 kT) ΔG differs by 2.1e-9 kT and its error by 6.1e-5 kT |
+| forward and backward convergence | within 5.2e-12 kT |
 
 And on the AMBER data sets of alchemtest (BACE, TYK2, a solvated molecule with dV/dλ only,
 and its files that are broken on purpose; 109 files):
@@ -69,12 +69,16 @@ and its files that are broken on purpose; 109 files):
 | | result |
 |---|---|
 | values read from the files | 1,444,643 compared, all bit-identical |
-| TI | within 5.3e-15 kT |
-| BAR | within 5.9e-15 kT |
-| MBAR: ΔG, its error, overlap matrix | within 8.0e-15 kT |
+| TI | within 6.4e-14 kT |
+| BAR | within 1.4e-14 kT |
+| MBAR: ΔG, its error, overlap matrix | within 2.1e-13 kT |
 | rows kept by thinning, with and without burn-in removal | the same rows in 359 of 359 cases |
-| estimators on the thinned rows, convergence | within 1.1e-14 kT |
+| estimators on the thinned rows, convergence | within 3.6e-13 kT |
 | files alchemlyb refuses | all 9 refused, with the reason |
+
+The differences are absolute, for free energies of up to 102 kT. They come from rounding and from
+the tolerance of the solvers, and their last digits change with the version of Node.js (these are
+from 22.24).
 
 The full tables are in [validation/alchemlyb-gromacs.md](validation/alchemlyb-gromacs.md) and
 [validation/alchemlyb-amber.md](validation/alchemlyb-amber.md). To repeat them, write the
@@ -87,9 +91,8 @@ python scripts/reference/alchemlyb_ref.py validation/reference-amber amber
 npm run compare-alchemlyb -- validation/reference-amber --write validation/alchemlyb-amber.md
 ```
 
-The `.edr` reader is checked against GROMACS itself. alchemlyb cannot read an `.edr` and no
-public data set holds one with free-energy data, so `scripts/reference/make_edr_runs.py` runs
-small simulations that keep their data in the `.edr` (one SPC water molecule decoupled in SPC
+The `.edr` reader is checked against GROMACS itself. alchemlyb cannot read an `.edr` and
+alchemtest holds none, so `scripts/reference/make_edr_runs.py` runs small simulations that keep their data in the `.edr` (one SPC water molecule decoupled in SPC
 water, 10 ps per window, at constant pressure and at constant volume, an expanded-ensemble run,
 a restarted run: test data for the reader, not converged free energies) and lets
 `gmx energy -odh` write the `dhdl.xvg` that GROMACS extracts from each. Done with GROMACS
@@ -99,12 +102,12 @@ a restarted run: test data for the reader, not converged free energies) and lets
 |---|---|
 | stored values, rounded to the digits `gmx energy` prints | 174,260 compared, all are the printed numbers |
 | table built from those values against the `dhdl.xvg` reader on the GROMACS table | 168,256 numbers, all bit-identical |
-| ΔG by TI, BAR and MBAR from the `.edr` against alchemlyb on the GROMACS tables, all rows and thinned | within 4.7e-8 kT |
+| ΔG by TI, BAR and MBAR from the `.edr` against alchemlyb on the GROMACS tables, all rows and thinned | within 9.0e-8 kT |
 | rows kept by thinning | the same number in 40 of 40 tables |
 | `.edr` with histograms instead of values, or without free-energy data | refused with the reason (4 files) |
 
 The `.edr` holds every value as a 4-byte float and the table prints eight digits of it, so
-the two inputs differ in the eighth digit; that is the 4.7e-8 kT. The full table is in
+the two inputs differ in the eighth digit; that is the 9.0e-8 kT. The full table is in
 [validation/gmx-energy-edr.md](validation/gmx-energy-edr.md). To repeat it (needs GROMACS):
 
 ```

@@ -31,13 +31,14 @@ import type { AlchemData, FreeEnergyMatrix } from "../src/lib/types";
 
 /** Largest relative difference allowed for a value read from a file (kT). */
 const READ_LIMIT = 1e-12;
-/** Largest difference allowed for a free energy difference or its error, in kT, relative to max(1, |value|). */
+/** Largest difference allowed for a free energy difference or its error, in kT. */
 const ESTIMATE_LIMIT: Record<EstimatorName, number> = { TI: 1e-10, BAR: 1e-8, MBAR: 1e-8 };
 /**
  * When the reference itself gives an error above 10 kT the states do not overlap and the MBAR
  * equations are ill-conditioned: two converged solvers then agree less closely. Measured on
  * expanded_ensemble_case_2 after decorrelation (38 rows over 16 states, errors up to 348 kT):
  * gradient norm 2.5e-11 for pymbar and 2.0e-11 for FELens, free energies 2e-9 kT apart.
+ * The limit is then relative to max(1, |value|), because the errors are hundreds of kT.
  */
 const ILL_CONDITIONED_ERROR = 10;
 const ILL_CONDITIONED_LIMIT = 1e-6;
@@ -123,17 +124,17 @@ class Tally {
   }
 }
 
-/** Difference of two numbers relative to max(1, |reference|); null in the reference stands for NaN. */
-function difference(ours: number, ref: number | null): number {
+/** Difference of two numbers, or with `relative` that difference over max(1, |reference|); null in the reference stands for NaN. */
+function difference(ours: number, ref: number | null, relative = false): number {
   if (ref === null) return Number.isFinite(ours) ? Infinity : 0;
   if (!Number.isFinite(ours)) return Infinity;
-  return Math.abs(ours - ref) / Math.max(1, Math.abs(ref));
+  return Math.abs(ours - ref) / (relative ? Math.max(1, Math.abs(ref)) : 1);
 }
 
-function matrixDifference(ours: number[][], ref: (number | null)[][]): number {
+function matrixDifference(ours: number[][], ref: (number | null)[][], relative = false): number {
   if (ours.length !== ref.length || ours.some((row, i) => row.length !== ref[i].length)) return Infinity;
   let max = 0;
-  for (let i = 0; i < ours.length; i++) for (let j = 0; j < ours[i].length; j++) max = Math.max(max, difference(ours[i][j], ref[i][j]));
+  for (let i = 0; i < ours.length; i++) for (let j = 0; j < ours[i].length; j++) max = Math.max(max, difference(ours[i][j], ref[i][j], relative));
   return max;
 }
 
@@ -294,7 +295,9 @@ for (const legFile of legFiles) {
     const largestRefError = Math.max(0, ...ref.d_delta_f.flat().filter((x): x is number => x !== null));
     if (largestRefError > ILL_CONDITIONED_ERROR) {
       limit = ILL_CONDITIONED_LIMIT;
-      notes.push(`${label} ${name}${what}: the reference has errors up to ${largestRefError.toFixed(0)} kT (states without overlap), so the limit ${ILL_CONDITIONED_LIMIT} was used; the difference is ${cell}`);
+      worst = Math.max(matrixDifference(ours.deltaF, ref.delta_f, true), matrixDifference(ours.dDeltaF, ref.d_delta_f, true));
+      if (ref.overlap && ours.overlap) worst = Math.max(worst, matrixDifference(ours.overlap, ref.overlap, true));
+      notes.push(`${label} ${name}${what}: the reference has errors up to ${largestRefError.toFixed(0)} kT (states without overlap), so the limit ${ILL_CONDITIONED_LIMIT} relative to max(1, |value|) was used; the difference is ${cell} kT, relative ${fmt(worst)}`);
     }
     if (!(worst <= limit)) failures.push(`${label} ${name}${what}: differs by ${cell} kT (limit ${limit})`);
     return cell;
@@ -404,7 +407,7 @@ for (const legFile of legFiles) {
 }
 
 const lines: string[] = [];
-lines.push(`Reference: alchemlyb ${versions.alchemlyb}, pymbar ${versions.pymbar}, alchemtest ${versions.alchemtest}. All differences are in kT, relative to max(1, |value|).`);
+lines.push(`Reference: alchemlyb ${versions.alchemlyb}, pymbar ${versions.pymbar}, alchemtest ${versions.alchemtest}. FELens ran under Node.js ${process.version}; the last digits of the differences depend on its version. Differences of ΔF and of its error are absolute, in kT.`);
 lines.push("");
 lines.push("Reading and the estimators on all rows. The estimator cells give the largest difference of ΔF / of its error (/ of the MBAR overlap matrix) over all pairs of states.");
 lines.push("");
@@ -429,7 +432,7 @@ lines.push("|---|---|---|---|---|---|---|---|");
 lines.push(...thinRows);
 lines.push("");
 lines.push(`Total: the kept rows are the same in ${keptEqual} of ${keptCompared} decorrelations.`);
-lines.push(`Limits: values read ${READ_LIMIT} (relative); ΔF and errors TI ${ESTIMATE_LIMIT.TI}, BAR ${ESTIMATE_LIMIT.BAR}, MBAR ${ESTIMATE_LIMIT.MBAR} kT; ${ILL_CONDITIONED_LIMIT} where the reference error is above ${ILL_CONDITIONED_ERROR} kT.`);
+lines.push(`Limits: values read ${READ_LIMIT} (relative); ΔF and errors TI ${ESTIMATE_LIMIT.TI}, BAR ${ESTIMATE_LIMIT.BAR}, MBAR ${ESTIMATE_LIMIT.MBAR} kT; ${ILL_CONDITIONED_LIMIT} relative to max(1, |value|) where the reference error is above ${ILL_CONDITIONED_ERROR} kT.`);
 if (notes.length > 0) {
   lines.push("");
   lines.push("Notes on the reference:");
