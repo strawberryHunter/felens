@@ -1,0 +1,89 @@
+name: Windows, Linux and macOS
+
+# Opens the page in the browsers of three operating systems, gives it public data and compares every
+# free energy: between the browsers of a system, and between the systems.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Tag, branch or commit whose page is checked (empty for the one the workflow runs on)
+        type: string
+        default: ""
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows, runner: windows-latest }
+          - { system: linux, runner: ubuntu-latest }
+          - { system: macos, runner: macos-latest }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Older versions have no .gitattributes that keeps Git for Windows from changing line ends.
+      - if: inputs.version
+        run: git config --global core.autocrlf false
+      # The scripts of the check, and next to them the page that is checked.
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.version || github.ref }}
+          path: page
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Unit tests and build of the page
+        working-directory: page
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Public data (alchemtest)
+        run: |
+          npm ci
+          pip install alchemtest==1.0.0
+          python scripts/browser/unpack_alchemtest.py data
+          npx vite-node scripts/make-long-runs.ts -- data/benzene data/benzene-x25 25
+      - name: Firefox and WebKit (Chrome and Edge are on the machine)
+        run: |
+          npm install --no-save playwright@1.65.0
+          npx playwright install --with-deps firefox webkit
+      - name: The page in the browsers
+        run: |
+          (cd page && npx vite preview --host 127.0.0.1 --port 4173 --strictPort) &
+          for i in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:4173/ && break; sleep 1; done
+          node scripts/browser/check-browsers.cjs http://127.0.0.1:4173/ data/benzene data/ABFE data/tyk2 data/benzene-x25 --browsers Chrome,Edge,Firefox,WebKit --out results
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ matrix.system }}
+          path: results
+          if-no-files-found: error
+
+  compare:
+    needs: check
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: results
+      - name: The numbers of the three systems side by side
+        shell: bash # ends with the code of the script, not with that of tee
+        run: node scripts/browser/compare-systems.cjs results | tee -a "$GITHUB_STEP_SUMMARY"

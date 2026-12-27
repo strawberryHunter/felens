@@ -1,19 +1,24 @@
 // The same inputs in Chrome, Firefox and WebKit (the engine of Safari): does the page work in each,
 // and does it give the same numbers?
 //
-//   node scripts/browser/check-browsers.cjs ADDRESS [EXTRA_FOLDER ...] [--out DIR]
+//   node scripts/browser/check-browsers.cjs ADDRESS [EXTRA_FOLDER ...] [--out DIR] [--browsers LIST]
 //
 // ADDRESS is the page (https://strawberryhunter.github.io/felens/ or a local `npx vite preview`).
 // In every browser it opens the benzene sample of the page and drops three folders of the test
 // fixtures (GROMACS dhdl.xvg, GROMACS .edr, AMBER output) and every EXTRA_FOLDER, downloads the
 // table of results as CSV in kT and compares the numbers with those of Chrome. For the sample it
-// also exports a figure as SVG and as PNG. With --out the CSV files are kept.
+// also exports a figure as SVG and as PNG. With --out the CSV files are kept, with a report.json
+// that names the system and the browsers; compare-systems.cjs compares such folders. --browsers
+// takes names out of Chrome, Edge, Firefox and WebKit ("Chrome,Edge"); without it Edge is left out.
 // Needs playwright-core (npm install --no-save playwright-core), an installed Chrome, and the
 // Firefox and WebKit builds of Playwright (npx playwright install firefox webkit).
 // No window is opened and the pointer is not used.
 // PLAYWRIGHT_CORE=/path/to/playwright-core picks one installation where several are in reach.
+const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const { LIMIT, numbersOf, difference } = require("../lib/browserResults.cjs");
 
 let playwright;
 try {
@@ -24,17 +29,20 @@ try {
 }
 
 const args = process.argv.slice(2);
-let outDir = null;
-const outAt = args.indexOf("--out");
-if (outAt !== -1) {
-  outDir = args[outAt + 1];
-  if (!outDir) throw new Error("--out needs a folder");
-  args.splice(outAt, 2);
-  fs.mkdirSync(outDir, { recursive: true });
+/** Takes "--name value" out of the arguments; null when it is not there. */
+function option(name) {
+  const at = args.indexOf(name);
+  if (at === -1) return null;
+  const [, value] = args.splice(at, 2);
+  if (!value) throw new Error(`${name} needs a value`);
+  return value;
 }
+const outDir = option("--out");
+const wanted = (option("--browsers") ?? "Chrome,Firefox,WebKit").split(",");
+if (outDir) fs.mkdirSync(outDir, { recursive: true });
 const [address, ...extra] = args;
 if (!address) {
-  console.error("usage: node scripts/browser/check-browsers.cjs ADDRESS [EXTRA_FOLDER ...] [--out DIR]");
+  console.error("usage: node scripts/browser/check-browsers.cjs ADDRESS [EXTRA_FOLDER ...] [--out DIR] [--browsers LIST]");
   process.exit(2);
 }
 
@@ -48,11 +56,24 @@ const inputs = [
   ...extra.map((folder) => ({ name: path.basename(path.resolve(folder)), folder: path.resolve(folder) })),
 ];
 
-const browsers = [
+const known = [
   { name: "Chrome", start: () => playwright.chromium.launch({ channel: "chrome", headless: true }) },
+  { name: "Edge", start: () => playwright.chromium.launch({ channel: "msedge", headless: true }) },
   { name: "Firefox", start: () => playwright.firefox.launch({ headless: true }) },
   { name: "WebKit", start: () => playwright.webkit.launch({ headless: true }) },
 ];
+const browsers = wanted.map((name) => {
+  const browser = known.find((b) => b.name === name);
+  if (!browser) throw new Error(`--browsers: "${name}" is none of ${known.map((b) => b.name).join(", ")}`);
+  return browser;
+});
+
+/** The operating system by the name its users know, and the kind of processor. */
+function systemName() {
+  if (process.platform === "darwin") return `macOS ${execFileSync("sw_vers", ["-productVersion"], { encoding: "utf8" }).trim()} (${os.arch()})`;
+  if (process.platform === "linux") return `${/^PRETTY_NAME="?([^"\n]+)/m.exec(fs.readFileSync("/etc/os-release", "utf8"))?.[1] ?? "Linux"} (${os.arch()})`;
+  return `${os.version()} (${os.arch()})`;
+}
 
 function filesBelow(folder) {
   const found = [];
@@ -62,44 +83,6 @@ function filesBelow(folder) {
     else found.push(full);
   }
   return found;
-}
-
-/** The numbers of a results CSV by row: "leg,estimator,kind,from,to" -> [delta_g, error]. */
-function numbersOf(csv) {
-  const lines = csv.trim().split("\n");
-  const header = lines[0].split(",");
-  const at = (column) => {
-    const i = header.indexOf(column);
-    if (i === -1) throw new Error(`the CSV has no column ${column}: ${lines[0]}`);
-    return i;
-  };
-  const [g, e] = [at("delta_g"), at("error")];
-  const rows = new Map();
-  for (const line of lines.slice(1)) {
-    const cells = line.split(",");
-    rows.set(cells.slice(0, at("from_lambda")).join(","), [Number(cells[g]), Number(cells[e])]);
-  }
-  return rows;
-}
-
-/** Largest difference between the numbers of two CSV files, and how many numbers were compared. */
-function difference(reference, other) {
-  if (reference.size !== other.size) throw new Error(`${reference.size} rows against ${other.size}`);
-  let largest = 0;
-  let count = 0;
-  for (const [key, values] of reference) {
-    const theirs = other.get(key);
-    if (!theirs) throw new Error(`row ${key} is missing`);
-    for (const i of [0, 1]) {
-      if (Number.isNaN(values[i]) && Number.isNaN(theirs[i])) continue;
-      const d = Math.abs(values[i] - theirs[i]);
-      count++;
-      // A number on one side and none on the other is a difference without a size.
-      if (Number.isNaN(d)) return { largest: Infinity, count };
-      if (d > largest) largest = d;
-    }
-  }
-  return { largest, count };
 }
 
 const settled = (page) =>
@@ -201,7 +184,7 @@ async function runIn(browserSpec) {
       } else {
         const d = difference(numbersOf(reference.csv[input.name]), rows);
         console.log(`   ${input.name}: ${rows.size} rows, ${d.count} numbers against ${reference.browser}, largest difference ${d.largest.toExponential(1)} kT`);
-        if (!(d.largest <= 1e-9)) failed = true;
+        if (!(d.largest <= LIMIT)) failed = true;
       }
     }
     if (r.problems.length) {
@@ -211,11 +194,15 @@ async function runIn(browserSpec) {
       console.log("   no errors or warnings in the console");
     }
   }
+  if (outDir) {
+    const report = { system: systemName(), inputs: inputs.map((input) => input.name), browsers: reports.map(({ browser, version, problems }) => ({ name: browser, version, problems })) };
+    fs.writeFileSync(path.join(outDir, "report.json"), `${JSON.stringify(report, null, 1)}\n`);
+  }
   if (failed) {
     console.log("FAILED: see above");
     process.exit(1);
   }
-  console.log("All three browsers give the results, within 1e-9 kT of Chrome.");
+  console.log(`All ${reports.length} browsers give the results, within ${LIMIT} kT of ${reference.browser}.`);
 })().catch((error) => {
   console.error("FAILED", error);
   process.exit(1);
