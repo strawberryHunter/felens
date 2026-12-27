@@ -1,7 +1,7 @@
 import { barEstimate } from "./bar";
 import { toReducedPotentials, toTiGroups } from "./dataset";
 import { mbarEstimate } from "./mbar";
-import { takeRows } from "./preprocess";
+import { rowRange } from "./preprocess";
 import { tiEstimate } from "./ti";
 import type { AlchemData } from "./types";
 
@@ -68,7 +68,6 @@ export function forwardBackward(windows: AlchemData[], estimator: EstimatorName,
     if (states.size > 1) throw new Error(`File ${i + 1} holds samples of ${states.size} states (expanded ensemble); the convergence analysis needs one state per file.`);
     if (w.time.length < num) throw new Error(`File ${i + 1} has ${w.time.length} rows, fewer than the ${num} fractions asked for.`);
   }
-  const range = (from: number, to: number) => Array.from({ length: to - from }, (_, k) => from + k);
   let initialF: number[] | undefined;
   const estimate = (parts: AlchemData[]): EndToEnd => {
     const result = endToEnd(parts, estimator, initialF);
@@ -77,7 +76,7 @@ export function forwardBackward(windows: AlchemData[], estimator: EstimatorName,
   };
   const forward: EndToEnd[] = [];
   for (let i = 1; i <= num; i++) {
-    forward.push(estimate(windows.map((w) => takeRows(w, range(0, Math.floor(w.time.length / num) * i)))));
+    forward.push(estimate(windows.map((w) => rowRange(w, 0, Math.floor(w.time.length / num) * i))));
   }
   const backward: EndToEnd[] = [];
   for (let i = 1; i <= num; i++) {
@@ -85,7 +84,7 @@ export function forwardBackward(windows: AlchemData[], estimator: EstimatorName,
       estimate(
         windows.map((w) => {
           const n = w.time.length;
-          return takeRows(w, range(Math.max(0, n - Math.ceil(n / num) * i), n));
+          return rowRange(w, Math.max(0, n - Math.ceil(n / num) * i), n);
         }),
       ),
     );

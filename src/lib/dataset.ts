@@ -25,26 +25,34 @@ function checkSameRun(windows: AlchemData[]): void {
 export function toTiGroups(windows: AlchemData[]): TiGroup[] {
   checkSameRun(windows);
   const nComponents = windows[0].lambdaNames.length;
-  const parts: { lambda: number[]; chunks: number[][][] }[] = [];
+  const parts: { lambda: number[]; chunks: { file: AlchemData; state: number; rows: number }[] }[] = [];
   for (const [fileIndex, w] of windows.entries()) {
     if (w.dhdl.length !== nComponents) throw new Error(`File ${fileIndex + 1} has ${w.dhdl.length} dH/dλ columns for ${nComponents} λ components; thermodynamic integration needs one per component.`);
-    const perState: number[][][] = w.sampledStates.map(() => Array.from({ length: nComponents }, () => [] as number[]));
-    for (let i = 0; i < w.time.length; i++) {
-      const target = perState[w.stateIndex[i]];
-      for (let c = 0; c < nComponents; c++) target[c].push(w.dhdl[c][i]);
-    }
-    for (const [s, lambda] of w.sampledStates.entries()) {
-      if (perState[s][0].length === 0) continue;
+    const rows = new Array<number>(w.sampledStates.length).fill(0);
+    for (let i = 0; i < w.time.length; i++) rows[w.stateIndex[i]]++;
+    for (const [state, lambda] of w.sampledStates.entries()) {
+      if (rows[state] === 0) continue;
       let part = parts.find((p) => sameLambda(p.lambda, lambda));
       if (!part) parts.push((part = { lambda, chunks: [] }));
-      part.chunks.push(perState[s]);
+      part.chunks.push({ file: w, state, rows: rows[state] });
     }
   }
   parts.sort((a, b) => compareLambda(a.lambda, b.lambda));
-  return parts.map((p) => ({
-    lambda: p.lambda,
-    dhdl: Array.from({ length: nComponents }, (_, c) => Float64Array.from(p.chunks.flatMap((chunk) => chunk[c]))),
-  }));
+  return parts.map(({ lambda, chunks }) => {
+    // The usual case, one file per state, needs no copy.
+    if (chunks.length === 1 && chunks[0].rows === chunks[0].file.time.length) return { lambda, dhdl: chunks[0].file.dhdl };
+    const total = chunks.reduce((n, chunk) => n + chunk.rows, 0);
+    const dhdl = Array.from({ length: nComponents }, () => new Float64Array(total));
+    let n = 0;
+    for (const { file, state } of chunks) {
+      for (let i = 0; i < file.time.length; i++) {
+        if (file.stateIndex[i] !== state) continue;
+        for (let c = 0; c < nComponents; c++) dhdl[c][n] = file.dhdl[c][i];
+        n++;
+      }
+    }
+    return { lambda, dhdl };
+  });
 }
 
 /**
@@ -62,25 +70,27 @@ export function toReducedPotentials(windows: AlchemData[]): ReducedPotentials {
     }
   }
   const K = states.length;
-  // Which column every sample belongs to; -1 is not allowed.
-  const picks: { file: number; row: number }[][] = Array.from({ length: K }, () => []);
+  // Which of the states every sample was drawn from; it must be one of them.
+  const columnOfState = windows.map((w) => w.sampledStates.map((s) => states.findIndex((t) => sameLambda(s, t))));
+  const nK = new Array<number>(K).fill(0);
   for (const [f, w] of windows.entries()) {
-    const columnOfState = w.sampledStates.map((s) => states.findIndex((t) => sameLambda(s, t)));
     for (let i = 0; i < w.time.length; i++) {
-      const k = columnOfState[w.stateIndex[i]];
+      const k = columnOfState[f][w.stateIndex[i]];
       if (k < 0) throw new Error(`File ${f + 1} was sampled at λ = ${formatLambda(w.sampledStates[w.stateIndex[i]])}, which is not one of the states the energies were evaluated at.`);
-      picks[k].push({ file: f, row: i });
+      nK[k]++;
     }
   }
-  const nK = picks.map((p) => p.length);
   const N = nK.reduce((a, b) => a + b, 0);
   const u = Array.from({ length: K }, () => new Float64Array(N));
-  let n = 0;
-  for (const list of picks) {
-    for (const { file, row } of list) {
-      const w = windows[file];
-      for (let k = 0; k < K; k++) u[k][n] = w.uNk[k][row];
-      n++;
+  // Where the next sample of every state goes.
+  const next = nK.map((_, k) => nK.slice(0, k).reduce((a, b) => a + b, 0));
+  for (const [f, w] of windows.entries()) {
+    const place = new Uint32Array(w.time.length);
+    for (let i = 0; i < place.length; i++) place[i] = next[columnOfState[f][w.stateIndex[i]]]++;
+    for (let k = 0; k < K; k++) {
+      const from = w.uNk[k];
+      const to = u[k];
+      for (let i = 0; i < place.length; i++) to[place[i]] = from[i];
     }
   }
   return { lambdaNames: windows[0].lambdaNames, states, u, nK };

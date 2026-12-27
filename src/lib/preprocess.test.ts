@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { seededNormal } from "./__fixtures__/harmonic";
 import { endToEnd, forwardBackward } from "./convergence";
 import { parseGmxDhdl } from "./gmxDhdl";
-import { ConstantSeriesError, decorrelate, detectEquilibration, dhdlSeries, statisticalInefficiency, subsampleIndices, takeRows, timeOrder, uNkSeries } from "./preprocess";
+import { ConstantSeriesError, decorrelate, detectEquilibration, dhdlSeries, rowRange, statisticalInefficiency, subsampleIndices, takeRows, timeOrder, uNkSeries } from "./preprocess";
 import type { AlchemData } from "./types";
 
 const fixture = (name: string) => readFileSync(new URL(`./__fixtures__/benzene-coulomb/${name}`, import.meta.url), "utf8");
@@ -27,6 +27,24 @@ function ar1(phi: number, n: number, seed: number): Float64Array {
     if (i >= 0) out[i] = x;
   }
   return out;
+}
+
+/** pymbar's `detect_equilibration` as it is written there: the whole calculation again for every start. */
+function startByStart(a: Float64Array) {
+  const T = a.length;
+  let best = { start: 0, g: 1, nEff: -Infinity };
+  for (let t = 0; t < T - 1; t++) {
+    let g: number;
+    try {
+      g = Math.fround(statisticalInefficiency(a, true, t, T));
+    } catch (error) {
+      if (!(error instanceof ConstantSeriesError)) throw error;
+      g = Math.fround(T - t + 1);
+    }
+    const nEff = Math.fround((T - t + 1) / g);
+    if (nEff > best.nEff) best = { start: t, g, nEff };
+  }
+  return best;
 }
 
 /** A window made by hand with two states; times in ps, energies in kT. */
@@ -85,6 +103,44 @@ describe("detectEquilibration", () => {
     }
     expect(eq.nEff).toBe(Math.fround((500 - eq.start + 1) / eq.g));
   });
+  it("gives exactly what the calculation start by start gives", () => {
+    const n = 600;
+    const noise = (phi: number, seed: number) => ar1(phi, n, seed);
+    const changed = (a: Float64Array, change: (x: number, i: number) => number) => a.map(change);
+    const cases: Record<string, Float64Array> = {
+      "independent samples": noise(0, 21),
+      "correlated samples": noise(0.9, 22),
+      "strongly correlated samples": noise(0.995, 23),
+      "a relaxation at the start": changed(noise(0.7, 24), (x, i) => x + 8 * Math.exp(-i / 40)),
+      "a first value far off": changed(noise(0.7, 25), (x, i) => (i === 0 ? 1e9 : x)),
+      "a jump in the middle": changed(noise(0.5, 26), (x, i) => (i < 290 ? x + 1e6 : x)),
+      "one value far off in the middle": changed(noise(0.5, 27), (x, i) => (i === 333 ? 1e7 : x)),
+      "a drift": changed(noise(0.5, 28), (x, i) => x + i / 20),
+      "a drift without noise": Float64Array.from({ length: n }, (_, i) => i / 7),
+      "values far from zero": changed(noise(0.8, 29), (x) => x + 1e8),
+      "values too far from zero for their digits": changed(noise(0.8, 30), (x) => x + 1e15),
+      "whole numbers": changed(noise(0.5, 31), (x) => Math.round(x)),
+      "two values in turn": Float64Array.from({ length: n }, (_, i) => i % 2),
+      "a constant end": changed(noise(0.5, 32), (x, i) => (i < 350 ? x : 0.1)),
+      "a constant end but for the last value": changed(noise(0.5, 33), (x, i) => (i < 350 || i === n - 1 ? x : 0.1)),
+      "a constant start": changed(noise(0.5, 34), (x, i) => (i < 350 ? 0.1 : x)),
+    };
+    for (let length = 2; length <= 12; length++) cases[`${length} samples`] = noise(0.5, 40 + length).slice(0, length);
+    for (const [name, a] of Object.entries(cases)) expect({ name, ...detectEquilibration(a) }).toEqual({ name, ...startByStart(a) });
+  });
+  it("refuses values that are not finite numbers", () => {
+    expect(() => detectEquilibration([1, 2, 1, Infinity, 2, 1])).toThrow(/not finite numbers/);
+    expect(() => detectEquilibration([1, 2, NaN, 1, 2, 1])).toThrow(/not finite numbers/);
+  });
+  it("takes a run of 100 000 rows in its stride", () => {
+    // AR(1) noise with g = 19 behind a relaxation of 10 000 rows. Start by start this takes minutes.
+    const x = ar1(0.9, 100000, 35).map((value, i) => value + 40 * Math.max(0, 1 - i / 10000));
+    const eq = detectEquilibration(x);
+    expect(eq.start).toBeGreaterThan(8000);
+    expect(eq.start).toBeLessThan(12000);
+    expect(eq.g).toBeGreaterThan(19 * 0.8);
+    expect(eq.g).toBeLessThan(19 * 1.2);
+  });
   it("keeps everything of a constant series", () => {
     expect(detectEquilibration([3, 3, 3, 3])).toEqual({ start: 0, g: 1, nEff: 1 });
   });
@@ -122,6 +178,11 @@ describe("series, rows and time order", () => {
     expect(Array.from(part.uNk[0])).toEqual([7, 5]);
     expect(part.stateIndex.length).toBe(2);
   });
+  it("gives neighbouring rows as a view on the columns", () => {
+    const part = rowRange(w, 1, 3);
+    expect(part).toEqual(takeRows(w, [1, 2]));
+    for (const [column, whole] of [[part.time, w.time], [part.stateIndex, w.stateIndex], [part.dhdl[1], w.dhdl[1]], [part.uNk[0], w.uNk[0]]]) expect(column.buffer).toBe(whole.buffer);
+  });
   it("keeps the first row of a repeated time and sorts by time", () => {
     expect(timeOrder([0, 1, 2])).toEqual({ rows: [0, 1, 2], duplicates: 0, sorted: false });
     expect(timeOrder([0, 1, 1, 2])).toEqual({ rows: [0, 1, 3], duplicates: 1, sorted: false });
@@ -151,6 +212,13 @@ describe("decorrelate", () => {
     expect(result.total).toBe(4);
     expect(result.data.notes.join(" ")).toMatch(/1 row repeats.*sorted/);
     expect(Array.from(result.data.time)[0]).toBe(0);
+  });
+  it("hands on the columns without a copy when it keeps every row", () => {
+    const w = handWindow([0, 1, 2, 3], [[1, -1, 1, -1]], []);
+    const result = decorrelate(w, "dhdl");
+    expect(result.kept).toBe(4);
+    expect(result.data.dhdl[0].buffer).toBe(w.dhdl[0].buffer);
+    expect(result.data.notes).not.toBe(w.notes);
   });
   it("keeps all rows of a constant series and says so", () => {
     const result = decorrelate(handWindow([0, 1, 2], [[5, 5, 5]], []), "dhdl");
