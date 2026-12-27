@@ -8,7 +8,7 @@ import type { AnalysisOptions, LegAnalysis, RejectedFile } from "./lib/analysis"
 import type { EnergyUnit } from "./lib/constants";
 import type { ConvergencePoint, EstimatorName } from "./lib/convergence";
 import { ESTIMATORS } from "./lib/figureData";
-import { readPicked, type PickedFile } from "./lib/readInput";
+import type { PickedFile } from "./lib/readInput";
 import type { LegInfo } from "./lib/session";
 import { pickedFromDrop, pickedFromInput, pickedFromSample } from "./pick";
 import { chartTheme, useTheme } from "./theme";
@@ -44,38 +44,22 @@ export default function App() {
   current.current = token;
   const asked = useRef(new Map<string, object>());
   const hasLegs = legs.length > 0;
-  const workspaceOpen = useRef(false);
-  workspaceOpen.current = hasLegs;
-  const inputRejected = useRef<RejectedFile[]>([]);
-  const inputIgnored = useRef(0);
 
-  const open = useCallback(async (pick: () => Promise<PickedFile[]> | PickedFile[], add: boolean) => {
-    // After "close all" the worker still holds the old files: adding only makes sense while legs are on screen.
-    const append = add && workspaceOpen.current;
+  const open = useCallback(async (pick: () => Promise<PickedFile[]> | PickedFile[], append: boolean) => {
     setError(null);
     setBusy("Reading the files…");
     try {
       const picked = await pick();
       if (picked.length === 0) return;
-      setBusy(`Reading ${picked.length.toLocaleString("en-US")} ${picked.length === 1 ? "file" : "files"}…`);
-      const input = await readPicked(picked);
-      if (input.sources.length === 0) {
-        const why = input.rejected[0]?.reason ?? "GROMACS dhdl.xvg and .edr files and AMBER .out / .mdout files are read, also gzipped.";
-        throw new Error(`${picked.length === 1 ? "The file" : `None of the ${picked.length} files`} could not be used. ${why}`);
-      }
-      const loaded = await client().load(input.sources, append);
-      if (loaded.legs.length === 0) {
-        const first = loaded.rejected[0];
-        throw new Error(`${input.sources.length === 1 ? "The file is not" : `None of the ${input.sources.length} files is`} the output of a free-energy run (GROMACS dhdl.xvg or .edr, AMBER output).${first ? ` ${first.name}: ${first.reason}` : ""}`);
-      }
-      inputRejected.current = append ? [...inputRejected.current, ...input.rejected] : input.rejected;
-      inputIgnored.current = (append ? inputIgnored.current : 0) + input.ignored;
+      const reading = `Reading ${picked.length.toLocaleString("en-US")} ${picked.length === 1 ? "file" : "files"}…`;
+      setBusy(reading);
+      const loaded = await client().open(picked, append, (done, total) => setBusy(total > 0 ? `${reading} ${Math.floor((100 * done) / total)} %` : reading));
+      if (!loaded) return; // closed in the meantime
       setResults({});
       setConvergence({});
       // Files that are fine but hold nothing for this analysis (energy files without free-energy data) are counted, not listed.
-      const unused = [...inputRejected.current, ...loaded.rejected];
-      setRejected(unused.filter((file) => !file.quiet));
-      setIgnored(inputIgnored.current + unused.filter((file) => file.quiet).length);
+      setRejected(loaded.rejected.filter((file) => !file.quiet));
+      setIgnored(loaded.ignored + loaded.rejected.filter((file) => file.quiet).length);
       setLegs(loaded.legs);
       setSelected((id) => (id && loaded.legs.some((leg) => leg.id === id) ? id : loaded.legs[0].id));
     } catch (failure) {
@@ -86,6 +70,7 @@ export default function App() {
   }, []);
 
   const close = useCallback(() => {
+    clientRef.current?.close().catch((failure: unknown) => setError(message(failure)));
     setLegs([]);
     setResults({});
     setConvergence({});

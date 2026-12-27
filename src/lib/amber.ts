@@ -41,26 +41,54 @@ export function fixed4(x: number): string {
   return ((x < 0 || Object.is(x, -0) ? "-" : "") + digits).padStart(6, " ");
 }
 
-/** The lines of a file, read forward once (alchemlyb `SectionParser`). */
+/** Longest line that is kept whole, in characters. Of a longer one (a crash of a disk can leave a stretch of zeros) the start is kept. */
+const MAX_LINE = 1 << 20;
+/** Lines the settings of a run can take, far more than AMBER prints before its first step. */
+const MAX_HEADER = 500_000;
+
+/** A step of the reading that asks for the next lines of the file with `yield`, and gets undefined at its end. */
+type Reading<T> = Generator<undefined, T, string[] | undefined>;
+
+/** The lines of a file, read forward (alchemlyb `SectionParser`). */
 class Lines {
+  private part: string[] = [];
   private at = 0;
+  private ended = false;
+  /** The lines read so far, until `rewind`. */
+  private passed: string[] | null = [];
   private readonly patterns = new Map<string, RegExp>();
 
-  constructor(private readonly lines: readonly string[]) {}
+  *next(): Reading<string | undefined> {
+    // A file that goes on like this without its first step is no output file of AMBER: for the header it is over.
+    if (this.passed && this.passed.length >= MAX_HEADER) return undefined;
+    while (this.at >= this.part.length) {
+      if (this.ended) return undefined;
+      const part = yield;
+      if (part === undefined) this.ended = true;
+      this.part = part ?? [];
+      this.at = 0;
+    }
+    const line = this.part[this.at++];
+    this.passed?.push(line);
+    return line;
+  }
 
-  next(): string | undefined {
-    return this.at < this.lines.length ? this.lines[this.at++] : undefined;
+  /** Goes back to the first line of the file, once. */
+  rewind(): void {
+    this.part = [...(this.passed ?? []), ...this.part.slice(this.at)];
+    this.at = 0;
+    this.passed = null;
   }
 
   /** Passes `count` lines and returns the one after them, when there is one. */
-  skipLines(count: number): string | undefined {
-    this.at = Math.min(this.at + count, this.lines.length);
-    return this.next();
+  *skipLines(count: number): Reading<string | undefined> {
+    for (let i = 0; i < count; i++) yield* this.next();
+    return yield* this.next();
   }
 
   /** Moves past the first line that matches; false when no line does. */
-  skipAfter(pattern: RegExp): boolean {
-    for (let line = this.next(); line !== undefined; line = this.next()) if (pattern.test(line)) return true;
+  *skipAfter(pattern: RegExp): Reading<boolean> {
+    for (let line = yield* this.next(); line !== undefined; line = yield* this.next()) if (pattern.test(line)) return true;
     return false;
   }
 
@@ -70,10 +98,10 @@ class Lines {
    * AMBER printed as stars. Reading stops at a line matching `limit`. `first` is a line that
    * was read already and belongs to the section.
    */
-  extractSection(start: RegExp, end: RegExp, fields: readonly string[], limit?: RegExp, first?: string): (number | null)[] {
+  *extractSection(start: RegExp, end: RegExp, fields: readonly string[], limit?: RegExp, first?: string): Reading<(number | null)[]> {
     let inside = false;
     const parts: string[] = [];
-    for (let line = first ?? this.next(); line !== undefined; line = this.next()) {
+    for (let line = first ?? (yield* this.next()); line !== undefined; line = yield* this.next()) {
       if (limit?.test(line)) break;
       if (start.test(line)) inside = true;
       if (inside) {
@@ -94,10 +122,10 @@ class Lines {
 }
 
 /** The λ values the MBAR energies are written at, as the strings of the file (alchemlyb `_process_mbar_lambdas`). */
-function mbarLambdaNames(lines: Lines): string[] {
+function* mbarLambdaNames(lines: Lines): Reading<string[]> {
   const names: string[] = [];
   let inside = false;
-  for (let line = lines.next(); line !== undefined; line = lines.next()) {
+  for (let line = yield* lines.next(); line !== undefined; line = yield* lines.next()) {
     if (line.startsWith("    MBAR - lambda values considered:")) {
       inside = true;
       continue;
@@ -132,27 +160,65 @@ function table(temperature: number, clambda: number, time: Float64Array, notes: 
  * the energies at the MBAR λ values. The temperature is the `temp0` of the file, in K.
  */
 export function parseAmberOut(text: string): AmberOut {
-  const lines = text.split(/\r\n|\n|\r/);
-  if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+  const reader = new AmberReader();
+  reader.push(new TextEncoder().encode(text));
+  return reader.finish();
+}
+
+/**
+ * Reads an AMBER output file from its bytes, part by part, with the rules of `parseAmberOut`: a
+ * file of any size needs only the memory of its values. `push` takes the parts in their order, cut
+ * anywhere, and fails as soon as the file cannot be used; `finish` gives the tables.
+ */
+export class AmberReader {
+  private readonly decoder = new TextDecoder();
+  private readonly reading = readAmberOut();
+  /** Start of a line whose end has not come yet. */
+  private open = "";
+
+  constructor() {
+    this.reading.next(); // up to the point where it asks for the first lines
+  }
+
+  push(bytes: Uint8Array): void {
+    const text = this.open + this.decoder.decode(bytes, { stream: true });
+    // A carriage return at the very end may be the first half of a line end.
+    const half = text.endsWith("\r") ? 1 : 0;
+    const lines = text.slice(0, text.length - half).split(/\r\n|\n|\r/);
+    this.open = lines.pop()!.slice(0, MAX_LINE) + (half ? "\r" : "");
+    if (lines.length > 0) this.reading.next(lines);
+  }
+
+  finish(): AmberOut {
+    const lines = (this.open + this.decoder.decode()).split("\r");
+    if (lines[lines.length - 1] === "") lines.pop();
+    if (lines.length > 0) this.reading.next(lines);
+    const last = this.reading.next(undefined);
+    if (!last.done) throw new Error("The reading of an AMBER output file went on after its last line.");
+    return last.value;
+  }
+}
+
+function* readAmberOut(): Reading<AmberOut> {
   const notes: string[] = [];
 
   // The settings of the run (alchemlyb `file_validation`).
-  const head = new Lines(lines);
-  if (head.skipLines(5) === undefined) throw new Error("The file holds no data.");
-  if (!head.skipAfter(/^   2.  CONTROL  DATA  FOR  THE  RUN/)) throw new Error('No "CONTROL DATA" section: this is not the output file (mdout) of an AMBER run.');
-  const [ntpr] = head.extractSection(/^Nature and format of output:/, /^$/, ["ntpr"]);
-  const [dt] = head.extractSection(/Molecular dynamics:/, /^$/, ["dt"]);
-  const [temperature] = head.extractSection(/temperature regulation:/, /^$/, ["temp0"]);
+  const lines = new Lines();
+  if ((yield* lines.skipLines(5)) === undefined) throw new Error("The file holds no data.");
+  if (!(yield* lines.skipAfter(/^   2.  CONTROL  DATA  FOR  THE  RUN/))) throw new Error('No "CONTROL DATA" section: this is not the output file (mdout) of an AMBER run.');
+  const [ntpr] = yield* lines.extractSection(/^Nature and format of output:/, /^$/, ["ntpr"]);
+  const [dt] = yield* lines.extractSection(/Molecular dynamics:/, /^$/, ["dt"]);
+  const [temperature] = yield* lines.extractSection(/temperature regulation:/, /^$/, ["temp0"]);
   if (temperature === null || temperature === 0) throw new Error('No "temp0" record: the file does not state the temperature of the run. Runs without temperature control are not read.');
   if (!(temperature > 0) || !Number.isFinite(temperature)) throw new Error(`The temperature of the run (temp0) reads ${temperature} K, which cannot be used.`);
-  const [clambda] = head.extractSection(/^Free energy options:/, /^$/, ["clambda"], /^---/);
+  const [clambda] = yield* lines.extractSection(/^Free energy options:/, /^$/, ["clambda"], /^---/);
   if (clambda === null) throw new Error('No free-energy section with "clambda": the run was not a free-energy run (icfe = 1).');
-  const [ifmbar, barInterval, mbarStates] = head.extractSection(/^FEP MBAR options:/, /^$/, ["ifmbar", "bar_intervall", "mbar_states"], /^---/);
+  const [ifmbar, barInterval, mbarStates] = yield* lines.extractSection(/^FEP MBAR options:/, /^$/, ["ifmbar", "bar_intervall", "mbar_states"], /^---/);
   let haveMbar = ifmbar !== null && ifmbar !== 0;
   let mbarLambdas: string[] = [];
   let mbarIndex = -1;
   if (haveMbar) {
-    mbarLambdas = mbarLambdaNames(head);
+    mbarLambdas = yield* mbarLambdaNames(lines);
     const own = fixed4(clambda);
     mbarIndex = mbarLambdas.indexOf(own);
     if (mbarIndex < 0) {
@@ -162,10 +228,10 @@ export function parseAmberOut(text: string): AmberOut {
       throw new Error(`The file lists ${mbarLambdas.length} λ values for the MBAR energies but states mbar_states = ${mbarStates ?? "nothing"}.`);
     }
   }
-  if (!head.skipAfter(/^   3.  ATOMIC /)) throw new Error('No "ATOMIC COORDINATES" section: the file ends before the run started.');
-  const [t0] = head.extractSection(/^ begin time/, /^$/, ["coords"]);
+  if (!(yield* lines.skipAfter(/^   3.  ATOMIC /))) throw new Error('No "ATOMIC COORDINATES" section: the file ends before the run started.');
+  const [t0] = yield* lines.extractSection(/^ begin time/, /^$/, ["coords"]);
   if (t0 === null) throw new Error("The file does not state the time the run started at (begin time read from input coords).");
-  if (!head.skipAfter(/^   4.  RESULTS/)) throw new Error('No "RESULTS" section: the file ends before the first step was written.');
+  if (!(yield* lines.skipAfter(/^   4.  RESULTS/))) throw new Error('No "RESULTS" section: the file ends before the first step was written.');
 
   // The values (alchemlyb `extract`). AMBER energies are in kcal/mol.
   const beta = 1 / (K_B * temperature);
@@ -174,15 +240,15 @@ export function parseAmberOut(text: string): AmberOut {
   let finished = false;
   let positive = 0;
   let lastStep: number | null = -1;
-  const body = new Lines(lines);
-  body.skipLines(5);
-  for (let line = body.next(); line !== undefined; line = body.next()) {
+  lines.rewind();
+  yield* lines.skipLines(5);
+  for (let line = yield* lines.next(); line !== undefined; line = yield* lines.next()) {
     if (line.includes("      A V E R A G E S   O V E R")) {
       // alchemlyb skips "after a line matching ^|=====", a pattern every line matches: one line is passed.
-      body.next();
+      yield* lines.next();
     } else if (line.startsWith(" NSTEP")) {
       // Both TI regions print the step; the repeat, and the averages of the same step, are passed over.
-      const [step, value] = body.extractSection(/^ NSTEP/, /^ ---/, ["NSTEP", "DV/DL"], undefined, line);
+      const [step, value] = yield* lines.extractSection(/^ NSTEP/, /^ ---/, ["NSTEP", "DV/DL"], undefined, line);
       if (step !== lastStep && value !== null && step !== null) {
         if (finished) throw new Error("dV/dλ values follow the TIMINGS section: the file looks like several output files joined into one. Give the files one by one.");
         dvdl.push(value);
@@ -190,7 +256,7 @@ export function parseAmberOut(text: string): AmberOut {
       }
     } else if (line.startsWith("MBAR Energy analysis") && haveMbar) {
       if (finished) throw new Error("MBAR energies follow the TIMINGS section: the file looks like several output files joined into one. Give the files one by one.");
-      const block = body.extractSection(/^MBAR/, /^ ---/, mbarLambdas, undefined, line);
+      const block = yield* lines.extractSection(/^MBAR/, /^ ---/, mbarLambdas, undefined, line);
       const missing = block.findIndex((energy) => energy === null);
       if (missing >= 0) throw new Error(`MBAR block ${energies[0].length + 1} has no energy at λ = ${mbarLambdas[missing]}, which the header of the file lists.`);
       const reference = block[mbarIndex] as number;

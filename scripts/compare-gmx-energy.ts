@@ -21,10 +21,11 @@
  */
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AnalysisOptions, LegAnalysis, SourceFile } from "../src/lib/analysis";
+import type { AnalysisOptions, LegAnalysis } from "../src/lib/analysis";
 import type { EstimatorName } from "../src/lib/convergence";
 import { parseGmxDhdl } from "../src/lib/gmxDhdl";
 import { alchemFromEdr, readEdrFreeEnergy, type EdrFreeEnergy } from "../src/lib/gmxEdr";
+import type { PickedFile } from "../src/lib/readInput";
 import { Session } from "../src/lib/session";
 import type { AlchemData } from "../src/lib/types";
 import { printed4f, printed8 } from "./lib/printed";
@@ -158,7 +159,7 @@ for (const root of roots) {
   versions.push(`GROMACS ${gromacs}${reference ? ` (tables read by alchemlyb ${reference.alchemlyb}, pymbar ${reference.pymbar})` : " (no alchemlyb reference)"}`);
 
   for (const set of dirs(root)) {
-    const edrSources: SourceFile[] = [];
+    const edrFiles: PickedFile[] = [];
     for (const window of dirs(join(root, set))) {
       const folder = join(root, set, window);
       for (const name of readdirSync(folder).sort()) {
@@ -172,7 +173,7 @@ for (const root of roots) {
           refusedRows.push({ where, reason: error instanceof Error ? error.message : String(error) });
           continue;
         }
-        edrSources.push({ name, path: `${set}/${window}/${name}`, text: "", bytes });
+        edrFiles.push({ name, path: `${set}/${window}/${name}`, blob: new Blob([bytes]) });
         const tablePath = join(folder, name.replace(/^ener/, "dhdl").replace(/\.edr$/, ".xvg"));
         if (!existsSync(tablePath)) {
           fail(`${where}: no table written by gmx energy -odh next to it`);
@@ -209,9 +210,9 @@ for (const root of roots) {
 
     // ΔG of the leg: FELens on the .edr files against alchemlyb on the GROMACS tables.
     const referenceLeg = reference?.legs[set];
-    if (edrSources.length === 0 || !referenceLeg) continue;
+    if (edrFiles.length === 0 || !referenceLeg) continue;
     const session = new Session();
-    const loaded = session.load(edrSources, false);
+    const loaded = await session.open(edrFiles, false);
     if (loaded.legs.length !== 1) continue;
     const cells: Record<string, string> = {};
     let rows = 0;
@@ -261,7 +262,7 @@ for (const root of roots) {
         }
       }
     }
-    if (compared) legRows.push({ where: `${gromacs} · ${set}`, windows: edrSources.length, rows, cells });
+    if (compared) legRows.push({ where: `${gromacs} · ${set}`, windows: edrFiles.length, rows, cells });
   }
 }
 

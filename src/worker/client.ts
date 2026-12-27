@@ -1,10 +1,13 @@
-import type { AnalysisOptions, LegAnalysis, SourceFile } from "../lib/analysis";
+import type { AnalysisOptions, LegAnalysis } from "../lib/analysis";
 import type { ConvergencePoint, EstimatorName } from "../lib/convergence";
+import type { Progress } from "../lib/openFiles";
+import type { PickedFile } from "../lib/readInput";
 import { Session, type Loaded } from "../lib/session";
-import { answer, type Envelope, type Reply, type Request } from "./protocol";
+import { serve, type Envelope, type Message, type Request } from "./protocol";
 
 interface Waiting {
   request: Request;
+  progress?: Progress;
   resolve: (value: unknown) => void;
   reject: (reason: Error) => void;
 }
@@ -12,7 +15,7 @@ interface Waiting {
 /** The part of a Worker the client uses; a stand-in can take its place in tests. */
 export interface WorkerLike {
   postMessage(message: Envelope): void;
-  onmessage: ((event: { data: Reply }) => void) | null;
+  onmessage: ((event: { data: Message }) => void) | null;
   onerror: ((event: { message?: string }) => void) | null;
   terminate?(): void;
 }
@@ -26,9 +29,11 @@ const startWorker = (): WorkerLike => new Worker(new URL("./analysis.worker.ts",
  */
 export class AnalysisClient {
   private worker: WorkerLike | null = null;
-  private local: Session | null = null;
+  /** Takes the requests in place of a worker. */
+  private local: ((envelope: Envelope) => void) | null = null;
   private answered = false;
   private next = 1;
+  private closings = 0;
   private waiting = new Map<number, Waiting>();
 
   constructor(start: () => WorkerLike = startWorker) {
@@ -36,7 +41,7 @@ export class AnalysisClient {
       this.worker = start();
     } catch (error) {
       console.warn("No worker could be started; the analysis runs on the page:", error);
-      this.local = new Session();
+      this.local = this.onPage();
       return;
     }
     this.worker.onmessage = (event) => {
@@ -51,12 +56,20 @@ export class AnalysisClient {
     return this.local ? "page" : "worker";
   }
 
-  private settle(reply: Reply): void {
-    const waiting = this.waiting.get(reply.id);
+  private onPage(): (envelope: Envelope) => void {
+    return serve(new Session(), (message) => this.settle(message));
+  }
+
+  private settle(message: Message): void {
+    const waiting = this.waiting.get(message.id);
     if (!waiting) return;
-    this.waiting.delete(reply.id);
-    if (reply.ok) waiting.resolve(reply.result);
-    else waiting.reject(new Error(reply.error));
+    if ("done" in message) {
+      waiting.progress?.(message.done, message.total);
+      return;
+    }
+    this.waiting.delete(message.id);
+    if (message.ok) waiting.resolve(message.result);
+    else waiting.reject(new Error(message.error));
   }
 
   private failed(reason: string | undefined): void {
@@ -71,22 +84,31 @@ export class AnalysisClient {
     console.warn("The worker did not start; the analysis runs on the page:", reason);
     this.worker?.terminate?.();
     this.worker = null;
-    const session = (this.local = new Session());
+    const local = (this.local = this.onPage());
     const asked = [...this.waiting.entries()].sort(([a], [b]) => a - b);
-    for (const [id, waiting] of asked) this.settle(answer(session, { id, request: waiting.request }));
+    for (const [id, waiting] of asked) local({ id, request: waiting.request });
   }
 
-  private ask<T>(request: Request): Promise<T> {
+  private ask<T>(request: Request, progress?: Progress): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const id = this.next++;
-      this.waiting.set(id, { request, resolve: resolve as (value: unknown) => void, reject });
-      if (this.local) this.settle(answer(this.local, { id, request }));
+      this.waiting.set(id, { request, progress, resolve: resolve as (value: unknown) => void, reject });
+      if (this.local) this.local({ id, request });
       else this.worker?.postMessage({ id, request });
     });
   }
 
-  load(files: SourceFile[], append: boolean): Promise<Loaded> {
-    return this.ask({ kind: "load", files, append });
+  /** Reads the files; with `append` they join the ones already open. Gives null when they were closed before they were read. */
+  async open(files: PickedFile[], append: boolean, progress?: Progress): Promise<Loaded | null> {
+    const before = this.closings;
+    const loaded = await this.ask<Loaded>({ kind: "open", files, append }, progress);
+    return this.closings === before ? loaded : null;
+  }
+
+  /** Lets go of all files, also of those that are still being read, so that their memory is free. */
+  close(): Promise<void> {
+    this.closings++;
+    return this.ask({ kind: "close" });
   }
 
   analyze(legId: string, options: AnalysisOptions): Promise<LegAnalysis> {

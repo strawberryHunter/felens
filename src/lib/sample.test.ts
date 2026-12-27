@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import type { EstimatorSummary } from "./analysis";
 import { Session } from "./session";
@@ -41,11 +40,13 @@ function expectPath(ours: EstimatorSummary, theirs: Path, tolerance: number): vo
   if (theirs.total_error !== undefined) near(ours.total.dDeltaF, theirs.total_error);
 }
 
-describe("the benzene sample", () => {
-  const session = new Session();
-  const sources = manifest.files.map((file) => ({ name: "dhdl.xvg.gz", path: `${manifest.root}/${file}`, text: gunzipSync(readFileSync(new URL(file, sample))).toString("utf8") }));
-  const loaded = session.load(sources, false);
+const session = new Session();
+const loaded = await session.open(
+  manifest.files.map((file) => ({ name: "dhdl.xvg.gz", path: `${manifest.root}/${file}`, blob: new Blob([readFileSync(new URL(file, sample))]) })),
+  false,
+);
 
+describe("the benzene sample", () => {
   it("opens as the two legs of its folders", () => {
     expect(loaded.rejected).toEqual([]);
     expect(loaded.legs.map((leg) => [leg.label, leg.files, leg.rows, leg.temperature])).toEqual([

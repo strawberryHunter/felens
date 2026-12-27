@@ -129,6 +129,11 @@ describe("analyzeLeg", () => {
     expect(thinned.mbar!.nK).toEqual(expected.decorrelated.unk.map((t) => t.length));
   });
 
+  it("keeps of the thinned rows only the columns their estimators read", () => {
+    const { dhdl, uNk } = prepareLeg(leg(), { thin: true, removeBurnin: false });
+    expect(dhdl.map((w) => [w.dhdl.length, w.uNk.length])).toEqual(Array(5).fill([1, 0]));
+    expect(uNk.map((w) => [w.dhdl.length, w.uNk.length])).toEqual(Array(5).fill([0, 5]));
+  });
   it("says why BAR and MBAR have no result for files with dH/dλ only", () => {
     const a = analyzeLeg(groupLegs(parseFiles(harmonicLeg([0, 1, 2], "ti", 100, false)).parsed)[0], ALL);
     expect(a.ti!.steps).toHaveLength(2);
@@ -304,13 +309,13 @@ describe("GROMACS energy files (.edr)", () => {
       ...windows.map((i) => edrOf(i)),
       { name: "ener.edr", path: "plain/ener.edr", text: "", bytes: edrBytes("separate/lambda_1/ener.edr") },
       { name: "ener.edr", path: "hist/ener.edr", text: "", bytes: edrBytes("histogram/lambda_1/ener.edr") },
-      { name: "ener.edr", path: "lost/ener.edr", text: "" },
+      { name: "ener.edr", path: "empty/ener.edr", text: "" },
     ]);
     expect(parsed.map((f) => [f.engine, f.data.time.length, f.data.temperature])).toEqual(windows.map(() => ["gromacs", 31, 300]));
     expect(rejected.map((r) => [r.path, r.quiet === true, r.reason.slice(0, 44)])).toEqual([
       ["plain/ener.edr", true, "The energy file holds no free-energy data. G"],
       ["hist/ener.edr", false, "The run stored its ΔH values as histograms ("],
-      ["lost/ener.edr", false, "The bytes of the energy file were not handed"],
+      ["empty/ener.edr", false, "The file holds no data."],
     ]);
   });
 

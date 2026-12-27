@@ -41,7 +41,7 @@ export function pickedFromDrop(transfer: DataTransfer): Promise<PickedFile[]> {
 
 /** The files of a file or folder dialog. */
 export function pickedFromInput(files: FileList): PickedFile[] {
-  return Array.from(files).map((file) => ({ name: file.name, path: file.webkitRelativePath || file.name, blob: file }));
+  return Array.from(files).map((file) => ({ name: file.name, path: file.webkitRelativePath || file.name, blob: inputKind(file.name) === "other" ? EMPTY : file }));
 }
 
 interface SampleManifest {

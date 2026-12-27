@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { AMBER_LAMBDA, fixed4, parseAmberOut } from "./amber";
+import { AMBER_LAMBDA, AmberReader, fixed4, parseAmberOut } from "./amber";
 
 const fixture = (name: string) => readFileSync(new URL(`./__fixtures__/${name}`, import.meta.url), "utf8");
 
@@ -108,6 +108,36 @@ describe("parseAmberOut", () => {
     // No dV/dλ and no MBAR energies: nothing to use.
     const empty = edit(bace, "ifmbar  =       1", "ifmbar  =       0").split(" DV/DL  =").join(" DVDL   =");
     expect(() => parseAmberOut(empty)).toThrow(/no dV\/dλ values and no MBAR energies/);
+  });
+});
+
+describe("AmberReader", () => {
+  const inPieces = (text: string, size: number) => {
+    const bytes = new TextEncoder().encode(text);
+    const reader = new AmberReader();
+    for (let at = 0; at < bytes.length; at += size) reader.push(bytes.subarray(at, at + size));
+    return reader.finish();
+  };
+
+  it("gives the same tables wherever the file is cut into pieces, with any kind of line end", () => {
+    const whole = parseAmberOut(tyk2);
+    for (const text of [tyk2, tyk2.replace(/\n/g, "\r\n"), tyk2.replace(/\n/g, "\r")]) for (const size of [1, 7, 1000]) expect(inPieces(text, size)).toEqual(whole);
+    expect(inPieces(bace, 4096)).toEqual(parseAmberOut(bace));
+    expect(inPieces(bace.trimEnd(), 4096)).toEqual(parseAmberOut(bace));
+  });
+
+  it("refuses an output file of another program without reading it to its end", () => {
+    const reader = new AmberReader();
+    const part = new TextEncoder().encode("one more line of a log\n".repeat(100000));
+    expect(() => {
+      for (let i = 0; i < 50; i++) reader.push(part);
+    }).toThrow(/No "CONTROL DATA" section: this is not the output file \(mdout\) of an AMBER run/);
+  });
+
+  it("passes over a line that never ends, as a crash of the disk leaves it", () => {
+    const [before, ...after] = bace.split("MBAR Energy analysis");
+    const text = `${before}${"\0".repeat(3 << 20)}\nMBAR Energy analysis${after.join("MBAR Energy analysis")}`;
+    expect(inPieces(text, 1 << 16)).toEqual(parseAmberOut(bace));
   });
 });
 

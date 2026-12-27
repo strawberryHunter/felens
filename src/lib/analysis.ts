@@ -1,16 +1,17 @@
-import { parseAmberOut } from "./amber";
+import { AmberReader } from "./amber";
 import { barEstimate } from "./bar";
 import { forwardBackward, type ConvergencePoint, type EstimatorName } from "./convergence";
 import { toReducedPotentials, toTiGroups } from "./dataset";
-import { parseGmxDhdl } from "./gmxDhdl";
+import { GmxDhdlReader } from "./gmxDhdl";
 import { NoFreeEnergyData, parseGmxEdr } from "./gmxEdr";
 import { mbarEstimate } from "./mbar";
+import { isOutOfMemory, reasonOf } from "./memory";
 import { decorrelate } from "./preprocess";
 import { engineOfName, isEdrName, type Engine } from "./readInput";
 import { tiEstimate } from "./ti";
 import { compareLambda, sameLambda, type AlchemData } from "./types";
 
-/** What the page hands over for one dropped file. */
+/** A file whose content is in memory. */
 export interface SourceFile {
   name: string;
   /** Path inside the dropped folder, with "/" (just the name for a single file). */
@@ -37,17 +38,46 @@ export function potentialsOf(file: ParsedFile): AlchemData {
   return file.potentials ?? file.data;
 }
 
-function readSource(source: SourceFile): ParsedFile {
-  const { name, path } = source;
+/** Takes the bytes of one file, part by part, and gives its tables at the end. Either step fails with the reason when the file cannot be used. */
+export interface TableReader {
+  push(bytes: Uint8Array): void;
+  finish(): Pick<ParsedFile, "engine" | "data" | "potentials">;
+}
+
+/** The reader for a file, by its name: GROMACS dhdl.xvg and .edr, AMBER output. */
+export function readerOf(name: string): TableReader {
   if (isEdrName(name)) {
-    if (!source.bytes) throw new Error("The bytes of the energy file were not handed over.");
-    return { name, path, engine: "gromacs", data: parseGmxEdr(source.bytes) };
+    const parts: Uint8Array[] = [];
+    return {
+      push: (bytes) => void parts.push(bytes),
+      finish: () => ({ engine: "gromacs", data: parseGmxEdr(joined(parts)) }),
+    };
   }
-  if (engineOfName(name) !== "amber") return { name, path, engine: "gromacs", data: parseGmxDhdl(source.text) };
-  const { gradients, potentials } = parseAmberOut(source.text);
-  if (gradients) return potentials ? { name, path, engine: "amber", data: gradients, potentials } : { name, path, engine: "amber", data: gradients };
-  if (!potentials) throw new Error("The file holds no dV/dλ values and no MBAR energies.");
-  return { name, path, engine: "amber", data: potentials };
+  if (engineOfName(name) !== "amber") {
+    const reader = new GmxDhdlReader();
+    return { push: (bytes) => reader.push(bytes), finish: () => ({ engine: "gromacs", data: reader.finish() }) };
+  }
+  const reader = new AmberReader();
+  return {
+    push: (bytes) => reader.push(bytes),
+    finish: () => {
+      const { gradients, potentials } = reader.finish();
+      if (gradients) return potentials ? { engine: "amber", data: gradients, potentials } : { engine: "amber", data: gradients };
+      if (!potentials) throw new Error("The file holds no dV/dλ values and no MBAR energies.");
+      return { engine: "amber", data: potentials };
+    },
+  };
+}
+
+function joined(parts: Uint8Array[]): Uint8Array {
+  if (parts.length === 1) return parts[0];
+  const all = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    all.set(part, at);
+    at += part.length;
+  }
+  return all;
 }
 
 export interface RejectedFile {
@@ -89,16 +119,25 @@ export function repeatedInXvg(files: ParsedFile[]): { file: ParsedFile; twin: Pa
   return out;
 }
 
-/** Reads every file (GROMACS dhdl.xvg and .edr, AMBER output by its name); a file that is not of a free-energy run is listed with the reason. */
+/** The entry for a file that cannot be used. A full memory is no matter of one file: that failure goes on. */
+export function rejection({ name, path }: { name: string; path: string }, error: unknown): RejectedFile {
+  if (isOutOfMemory(error)) throw error;
+  const reason = reasonOf(error);
+  return error instanceof NoFreeEnergyData ? { name, path, reason, quiet: true } : { name, path, reason };
+}
+
+/** Reads every file (GROMACS dhdl.xvg and .edr, AMBER output by its name); a file that is not of a free-energy run is listed with the reason. The page reads its files with `openFiles`. */
 export function parseFiles(sources: SourceFile[]): { parsed: ParsedFile[]; rejected: RejectedFile[] } {
   const parsed: ParsedFile[] = [];
   const rejected: RejectedFile[] = [];
   for (const source of sources) {
+    const { name, path, text, bytes } = source;
     try {
-      parsed.push(readSource(source));
+      const reader = readerOf(name);
+      reader.push(bytes ?? new TextEncoder().encode(text));
+      parsed.push({ name, path, ...reader.finish() });
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      rejected.push(error instanceof NoFreeEnergyData ? { name: source.name, path: source.path, reason, quiet: true } : { name: source.name, path: source.path, reason });
+      rejected.push(rejection(source, error));
     }
   }
   return { parsed, rejected };
@@ -300,10 +339,6 @@ const WORDS: Record<Engine, { gradients: string; energies: string; energiesAre: 
 /** Overlap between neighbouring states below this is poor (Klimovich, Shirts and Mobley 2015). */
 export const POOR_OVERLAP = 0.03;
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 export function formatLambda(v: number[]): string {
   return v.length === 1 ? String(v[0]) : `(${v.join(", ")})`;
 }
@@ -341,7 +376,9 @@ export function prepareLeg(leg: Leg, options: AnalysisOptions): Prepared {
         out[kind].push(rows);
         continue;
       }
-      const result = decorrelate(rows, kind, { removeBurnin: options.removeBurnin });
+      // Only the columns the estimators of this kind read; the others would be copied for nothing.
+      const columns: AlchemData = kind === "dhdl" ? { ...rows, evalStates: [], uNk: [] } : { ...rows, dhdl: [] };
+      const result = decorrelate(columns, kind, { removeBurnin: options.removeBurnin });
       out[kind].push(result.data);
       summary[kind] = { kept: result.kept, g: result.g, burnin: result.burnin };
       for (const note of result.data.notes) if (!summary.notes.includes(note)) summary.notes.push(note);
@@ -380,7 +417,7 @@ export function analyzePrepared(leg: Leg, prepared: Prepared): LegAnalysis {
         sems: ti.sem2.map((row) => row.map(Math.sqrt)),
       };
     } catch (error) {
-      analysis.unavailable.TI = message(error);
+      analysis.unavailable.TI = reasonOf(error);
     }
   }
 
@@ -399,8 +436,8 @@ export function analyzePrepared(leg: Leg, prepared: Prepared): LegAnalysis {
   try {
     data = toReducedPotentials(prepared.uNk);
   } catch (error) {
-    analysis.unavailable.BAR = message(error);
-    analysis.unavailable.MBAR = message(error);
+    analysis.unavailable.BAR = reasonOf(error);
+    analysis.unavailable.MBAR = reasonOf(error);
     return analysis;
   }
   const sampled = data.nK.map((n, k) => (n > 0 ? k : -1)).filter((k) => k >= 0);
@@ -426,7 +463,7 @@ export function analyzePrepared(leg: Leg, prepared: Prepared): LegAnalysis {
     analysis.bar = { states: bar.states, total: { deltaF: bar.deltaF[0][last], dDeltaF: Math.sqrt(steps.reduce((s, p) => s + p.dDeltaF * p.dDeltaF, 0)) }, steps };
     for (const [i, p] of bar.pairs.entries()) if (p.warning) analysis.warnings.push(`BAR between ${formatLambda(bar.states[i])} and ${formatLambda(bar.states[i + 1])}: ${p.warning}`);
   } catch (error) {
-    analysis.unavailable.BAR = message(error);
+    analysis.unavailable.BAR = reasonOf(error);
   }
 
   try {
@@ -449,7 +486,7 @@ export function analyzePrepared(leg: Leg, prepared: Prepared): LegAnalysis {
       if (o < POOR_OVERLAP) analysis.warnings.push(`Poor overlap between λ = ${formatLambda(data.states[sampled[i]])} and ${formatLambda(data.states[sampled[i + 1]])}: ${o.toFixed(3)}, below ${POOR_OVERLAP}. More states between them, or longer runs, are needed.`);
     }
   } catch (error) {
-    analysis.unavailable.MBAR = message(error);
+    analysis.unavailable.MBAR = reasonOf(error);
   }
   return analysis;
 }

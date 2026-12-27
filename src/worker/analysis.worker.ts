@@ -1,7 +1,7 @@
 import { Session } from "../lib/session";
-import { answer, type Envelope } from "./protocol";
+import { serve, type Envelope, type Message } from "./protocol";
 
-// The estimators run here, off the page, so the page stays responsive on long runs.
-const scope = self as unknown as { onmessage: ((event: MessageEvent<Envelope>) => void) | null; postMessage(message: unknown): void };
-const session = new Session();
-scope.onmessage = (event) => scope.postMessage(answer(session, event.data));
+// The files are read and the estimators run here, off the page, so the page stays responsive on long runs.
+const scope = self as unknown as { onmessage: ((event: MessageEvent<Envelope>) => void) | null; postMessage(message: Message): void };
+const ask = serve(new Session(), (message) => scope.postMessage(message));
+scope.onmessage = (event) => ask(event.data);
