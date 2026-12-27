@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { Download, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { sumLegs, type Estimate, type LegAnalysis } from "../lib/analysis";
 import type { EnergyUnit } from "../lib/constants";
@@ -37,6 +37,18 @@ function Value({ estimate, decimals, reason }: { estimate: Estimate | undefined;
       <span className="font-semibold text-ink">{formatNumber(estimate.deltaF, decimals)}</span>
       {Number.isFinite(estimate.dDeltaF) && <span className="text-muted"> ± {formatNumber(estimate.dDeltaF, decimals)}</span>}
     </>
+  );
+}
+
+/** How many warnings a leg has. Their texts are in the tooltip, and below the table when the leg is selected. */
+function WarningCount({ warnings }: { warnings: string[] }) {
+  if (warnings.length === 0) return null;
+  return (
+    <span title={warnings.join("\n")} className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[12.5px] text-muted">
+      <TriangleAlert className="size-4 text-warn" aria-hidden />
+      {warnings.length}
+      <span className="sr-only sm:not-sr-only">{warnings.length === 1 ? "warning" : "warnings"}</span>
+    </span>
   );
 }
 
@@ -134,6 +146,7 @@ export function Summary({
                         </button>
                       )}
                       <span className="font-medium text-ink">{leg.label}</span>
+                      {a && <WarningCount warnings={a.warnings} />}
                     </span>
                   </td>
                   <td className="border-b border-line/70 px-3 py-3 text-right tabular-nums text-muted">{states ?? ""}</td>

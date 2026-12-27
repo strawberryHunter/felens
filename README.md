@@ -35,7 +35,7 @@ Status: early (0.4). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
   totals that are further apart than three times their combined error (and than 0.1 kT),
   windows that cover less than half of the median time, neighbours with an overlap below
   0.03, states that are listed in the files but were never simulated, an estimator that
-  cannot run and why.
+  cannot run and why. The table of results marks the legs that have warnings.
 
 ## Run it
 
