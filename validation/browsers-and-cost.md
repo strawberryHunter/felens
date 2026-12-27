@@ -26,7 +26,8 @@ In each browser a figure was exported as SVG and as PNG. No browser printed an e
 warning.
 
 Not tried: Safari itself and the release build of Firefox (their engines were run as Playwright
-builds them), phones, and older versions of the browsers.
+builds them), Windows 10 and 11 (GitHub runs Windows Server 2025), phones, older versions of the
+browsers, and dropping a folder in Firefox and WebKit (Playwright cannot do that).
 
 To repeat, with Chrome installed (`npm install --no-save playwright-core`, then
 `npx playwright install firefox webkit`):
@@ -35,19 +36,64 @@ To repeat, with Chrome installed (`npm install --no-save playwright-core`, then
 node scripts/browser/check-browsers.cjs https://strawberryhunter.github.io/felens/ [FOLDER ...]
 ```
 
+## The same inputs on Windows, Linux and macOS
+
+The page of 0.4.0 again, in four browsers on each of three systems. The machines are those of GitHub
+Actions, where the workflow [systems.yml](../.github/workflows/systems.yml) ran on 2026-12-27 (UTC,
+[log](https://github.com/strawberryHunter/felens/actions/runs/52132511038)). Chrome and Edge are
+the installed ones, Firefox and WebKit the builds of Playwright 1.65.0. Each browser took the first
+six inputs of the table above and two more sets of alchemtest, ABFE (GROMACS, 50 windows) and TYK2
+(AMBER, 24 windows). Every one of the 918 numbers was compared with that of Chrome on macOS.
+
+| system | browser | largest difference (kT) |
+|---|---|---|
+| Windows Server 2025 Datacenter (x64) | Chrome 159.0.8154.59 | 0 |
+| Windows Server 2025 Datacenter (x64) | Edge 159.0.4402.55 | 0 |
+| Windows Server 2025 Datacenter (x64) | Firefox 159.0 | 1.7e-13 |
+| Windows Server 2025 Datacenter (x64) | WebKit 27.2 | 7.8e-14 |
+| Ubuntu 26.04.1 LTS (x64) | Chrome 159.0.8154.58 | 0 |
+| Ubuntu 26.04.1 LTS (x64) | Edge 159.0.4402.55 | 0 |
+| Ubuntu 26.04.1 LTS (x64) | Firefox 159.0 | 1.7e-13 |
+| Ubuntu 26.04.1 LTS (x64) | WebKit 27.2 | 1.1e-15 |
+| macOS 26.7.3 (arm64) | Chrome 159.0.8154.59 | reference |
+| macOS 26.7.3 (arm64) | Edge 159.0.4402.55 | 0 |
+| macOS 26.7.3 (arm64) | Firefox 159.0 | 1.7e-13 |
+| macOS 26.7.3 (arm64) | WebKit 27.2 | 2.9e-15 |
+
+Chrome, Edge and Firefox saved the same files on the three systems, byte for byte; the numbers of
+WebKit differ in the last digits. No browser printed an error or a warning, and the unit tests
+passed on all three systems. The page of 0.4.2 gave the same files, and in the pictures that the
+workflow keeps it looks the same everywhere.
+
+In Chrome and Edge the folders of the three fixtures were also dropped on the page. 17 of the 18
+drops gave the same table as the button "Open folder". One, in Edge on macOS, was lost, and the run
+is marked as failed for it. The page up to 0.4.2 lost a drop when the files were released just as
+they had come over another element of the page. 0.4.3 takes such drops, and the script now releases
+every folder that way.
+
+The workflow runs for every version tag. To repeat it, start it by hand in a fork (Actions,
+"Windows, Linux and macOS"; it takes the version to check). On one's own machines, with the page
+served as above:
+
+```
+python scripts/browser/unpack_alchemtest.py data
+node scripts/browser/check-browsers.cjs ADDRESS data/benzene data/ABFE data/tyk2 --out results/NAME
+node scripts/browser/compare-systems.cjs results NAME/Chrome
+```
+
 ## What long runs cost
 
 Chrome 159.0.8154.113, headless, on a MacBook Pro with an Apple M4 Max and 36 GB of memory.
-The benzene set of alchemtest (5 Coulomb and 16 van der Waals windows) was dropped as a folder
+The benzene set of alchemtest (5 Coulomb and 16 van der Waals windows) was opened as a folder
 with the default settings (correlated samples thinned): as it is, and as copies in which the
 rows of every window are written 10 to 400 times one after the other with the time running on
 (`scripts/make-long-runs.ts`). The samples of the copies repeat, so only their cost is of
 interest.
 
-- Time: from the drop until the table and all four figures of both legs are on the page, the
-  convergence included.
+- Time: from opening the folder until the table and all four figures of both legs are on the page,
+  the convergence included.
 - Memory: the largest resident memory of the process of the tab, read four times a second. It
-  is about 140 MB before the drop.
+  is about 140 MB before that.
 
 | rows per window | rows in all | size of the files | 0.4.0: time | 0.4.0: memory, at most | 0.3.0: time | 0.3.0: memory, at most |
 |---|---|---|---|---|---|---|
@@ -72,7 +118,7 @@ after 0.2 s for the data set itself, 3.6 s for the copy of 382 MB and 25 s for t
 What sets the limit: 0.3.0 read every file as text on the page and handed all of them to the
 worker in one message, which Chrome refused between 1.1 and 1.5 GB. 0.4.0 hands over the files
 themselves; the worker reads one after the other in parts of 8 MB and keeps the numbers only. The
-memory of the tab is the limit now. Files of more than 6.2 GB in one drop were not tried, and a
+memory of the tab is the limit now. Files of more than 6.2 GB at once were not tried, and a
 machine with less memory will reach its limit earlier. The page then says that the browser ran
 out of memory and suggests to open fewer files at once (seen by making an allocation fail; none of
 the runs above got there).

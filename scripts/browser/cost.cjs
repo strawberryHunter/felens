@@ -4,7 +4,7 @@
 //   node scripts/browser/cost.cjs ADDRESS FOLDER [FOLDER ...] [--repeat N] [--timeout MINUTES] [--json OUT.json]
 //
 // ADDRESS is the page (https://strawberryhunter.github.io/felens/ or a local `npx vite preview`),
-// each FOLDER is dropped as one run folder into a fresh, headless Chrome. Long folders are written
+// each FOLDER is opened as one run folder in a fresh, headless Chrome. Long folders are written
 // by scripts/make-long-runs.ts. Needs playwright-core (npm install --no-save playwright-core) and
 // an installed Chrome. No window is opened and the pointer is not used.
 // PLAYWRIGHT_CORE=/path/to/playwright-core picks one installation where several are in reach.
