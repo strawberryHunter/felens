@@ -140,10 +140,14 @@ export default function App() {
       const picked = pickedFromDrop(event.dataTransfer);
       void open(() => picked, true);
     };
+    // Where the files come over another element of the page the browser sends "dragenter" only, and
+    // a release right then is lost unless that was accepted too.
+    window.addEventListener("dragenter", over);
     window.addEventListener("dragover", over);
     window.addEventListener("dragleave", leave);
     window.addEventListener("drop", drop);
     return () => {
+      window.removeEventListener("dragenter", over);
       window.removeEventListener("dragover", over);
       window.removeEventListener("dragleave", leave);
       window.removeEventListener("drop", drop);

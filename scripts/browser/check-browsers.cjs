@@ -110,11 +110,17 @@ async function resultsOf(page, timeout) {
   return (await saved(page, () => page.getByRole("button", { name: "CSV", exact: true }).first().click())).bytes;
 }
 
-/** Drops a folder on the middle of the page as the file manager does, without the pointer. */
+/**
+ * Drops a folder on the page as the file manager does, without the pointer. It is a quick drop: the
+ * page sees the folder come in at the edge, and the next thing is the release in the middle.
+ */
 async function dropFolder(page, folder) {
   const session = await page.context().newCDPSession(page);
   const data = { items: [], files: [folder], dragOperationsMask: 1 }; // 1 = copy
-  for (const type of ["dragEnter", "dragOver", "drop"]) await session.send("Input.dispatchDragEvent", { type, x: 720, y: 450, data });
+  const send = (type, x, y) => session.send("Input.dispatchDragEvent", { type, x, y, data });
+  await send("dragEnter", 40, 300);
+  await send("dragOver", 40, 300);
+  await send("drop", 720, 450);
 }
 
 async function runIn(browserSpec) {
