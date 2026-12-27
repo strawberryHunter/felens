@@ -4,13 +4,15 @@
 //   node scripts/browser/check-browsers.cjs ADDRESS [EXTRA_FOLDER ...] [--out DIR] [--browsers LIST]
 //
 // ADDRESS is the page (https://strawberryhunter.github.io/felens/ or a local `npx vite preview`).
-// In every browser it opens the benzene sample of the page and drops three folders of the test
-// fixtures (GROMACS dhdl.xvg, GROMACS .edr, AMBER output) and every EXTRA_FOLDER, downloads the
-// table of results as CSV in kT and compares the numbers with those of Chrome. For the sample it
-// also exports a figure as SVG and as PNG. With --out the CSV files are kept, with a picture of the
-// page per browser (fonts differ between systems) and a report.json that names the system and the
-// browsers; compare-systems.cjs compares such folders. --browsers takes names out of Chrome, Edge,
-// Firefox and WebKit ("Chrome,Edge"); without it Edge is left out.
+// In every browser it opens the benzene sample of the page and, with the button "Open folder", three
+// folders of the test fixtures (GROMACS dhdl.xvg, GROMACS .edr, AMBER output) and every EXTRA_FOLDER,
+// downloads the table of results as CSV in kT and compares the numbers with those of Chrome. For the
+// sample it also exports a figure as SVG and as PNG. In Chrome and Edge the three folders are also
+// dropped on the page, which has to give the same table (the other two cannot be told to do that).
+// With --out the CSV files are kept, with a picture of the page per browser (fonts differ between
+// systems) and a report.json that names the system and the browsers; compare-systems.cjs compares
+// such folders. --browsers takes names out of Chrome, Edge, Firefox and WebKit ("Chrome,Edge");
+// without it Edge is left out.
 // Needs playwright-core (npm install --no-save playwright-core), an installed Chrome, and the
 // Firefox and WebKit builds of Playwright (npx playwright install firefox webkit).
 // No window is opened and the pointer is not used.
@@ -51,15 +53,15 @@ const fixtures = path.resolve(__dirname, "../../src/lib/__fixtures__");
 /** What is opened in every browser: the sample of the page (folder null) or a folder that is dropped. */
 const inputs = [
   { name: "sample", folder: null },
-  { name: "gromacs-xvg", folder: path.join(fixtures, "benzene-coulomb") },
-  { name: "gromacs-edr", folder: path.join(fixtures, "gmx-edr", "npt") },
-  { name: "amber", folder: path.join(fixtures, "amber-bace-decharge") },
+  { name: "gromacs-xvg", folder: path.join(fixtures, "benzene-coulomb"), drop: true },
+  { name: "gromacs-edr", folder: path.join(fixtures, "gmx-edr", "npt"), drop: true },
+  { name: "amber", folder: path.join(fixtures, "amber-bace-decharge"), drop: true },
   ...extra.map((folder) => ({ name: path.basename(path.resolve(folder)), folder: path.resolve(folder) })),
 ];
 
 const known = [
-  { name: "Chrome", start: () => playwright.chromium.launch({ channel: "chrome", headless: true }) },
-  { name: "Edge", start: () => playwright.chromium.launch({ channel: "msedge", headless: true }) },
+  { name: "Chrome", start: () => playwright.chromium.launch({ channel: "chrome", headless: true }), canDrop: true },
+  { name: "Edge", start: () => playwright.chromium.launch({ channel: "msedge", headless: true }), canDrop: true },
   { name: "Firefox", start: () => playwright.firefox.launch({ headless: true }) },
   { name: "WebKit", start: () => playwright.webkit.launch({ headless: true }) },
 ];
@@ -86,18 +88,33 @@ function filesBelow(folder) {
   return found;
 }
 
-const settled = (page) =>
+const settled = (page, timeout) =>
   page.waitForFunction(
     // Results are there, and nothing pulses, shows the settings before or is still computed.
     () => document.querySelector("table") !== null && !document.querySelector(".animate-pulse") && !document.querySelector(".opacity-50") && !document.body.innerText.includes("Computing…"),
     null,
-    { timeout: 300000 },
+    { timeout },
   );
 
 async function saved(page, click) {
   const [download] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), click()]);
   const file = await download.path();
   return { name: download.suggestedFilename(), bytes: fs.readFileSync(file) };
+}
+
+/** The table of results of the open page as CSV, in kT. `timeout` in ms. */
+async function resultsOf(page, timeout) {
+  await settled(page, timeout);
+  await page.getByRole("radio", { name: "kT", exact: true }).click();
+  await settled(page, timeout);
+  return (await saved(page, () => page.getByRole("button", { name: "CSV", exact: true }).first().click())).bytes;
+}
+
+/** Drops a folder on the middle of the page as the file manager does, without the pointer. */
+async function dropFolder(page, folder) {
+  const session = await page.context().newCDPSession(page);
+  const data = { items: [], files: [folder], dragOperationsMask: 1 }; // 1 = copy
+  for (const type of ["dragEnter", "dragOver", "drop"]) await session.send("Input.dispatchDragEvent", { type, x: 720, y: 450, data });
 }
 
 async function runIn(browserSpec) {
@@ -139,12 +156,16 @@ async function runIn(browserSpec) {
             await page.locator('input[type="file"][multiple]').setInputFiles(filesBelow(input.folder));
           }
         }
-        await settled(page);
-        await page.getByRole("radio", { name: "kT", exact: true }).click();
-        await settled(page);
-        const csv = await saved(page, () => page.getByRole("button", { name: "CSV", exact: true }).first().click());
-        report.csv[input.name] = csv.bytes.toString("utf8");
-        if (outDir) fs.writeFileSync(path.join(outDir, `${browserSpec.name.toLowerCase()}-${input.name}.csv`), csv.bytes);
+        const csv = await resultsOf(page, 300000);
+        report.csv[input.name] = csv.toString("utf8");
+        if (outDir) fs.writeFileSync(path.join(outDir, `${browserSpec.name.toLowerCase()}-${input.name}.csv`), csv);
+        if (input.drop && browserSpec.canDrop) {
+          await page.goto(address);
+          await page.waitForSelector("h1");
+          await dropFolder(page, input.folder);
+          if ((await resultsOf(page, 30000)).equals(csv)) report.notes.push(`${input.name}: dropped on the page, the folder gives the same table`);
+          else report.problems.push(`${input.name}: dropped on the page, the folder gives another table than by the button`);
+        }
         if (input.folder === null) {
           const card = page.locator("div.rounded-2xl", { has: page.locator('svg[aria-label="Overlap between states"]') }).last();
           const svg = await saved(page, () => card.getByRole("button", { name: "SVG" }).click());
