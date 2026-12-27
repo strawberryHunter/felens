@@ -7,7 +7,7 @@ and the estimators run in the browser tab; nothing is uploaded and nothing has t
 
 **Live app:** https://strawberryhunter.github.io/felens/
 
-Status: early (0.3). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
+Status: early (0.4). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
 [What is missing](#what-is-missing).
 
 ## What it does
@@ -58,10 +58,14 @@ all nine GROMACS data sets of alchemtest 1.0.0 (247 files):
 | values read from the files | 15,310,949 compared, all bit-identical |
 | TI: ΔG and its error, every pair of states | within 4.3e-14 kT |
 | BAR | within 2.1e-14 kT |
-| MBAR: ΔG, its error, overlap matrix | within 4.1e-12 kT |
+| MBAR: ΔG, its error, overlap matrix | within 4.0e-12 kT |
 | rows kept by thinning, with and without burn-in removal | the same rows in 982 of 982 cases |
-| estimators on the thinned rows | within 3.7e-12 kT; in one ill-conditioned fit (two rows per state, errors up to 349 kT) ΔG differs by 2.1e-9 kT and its error by 6.1e-5 kT |
-| forward and backward convergence | within 5.2e-12 kT |
+| estimators on the thinned rows | within 4.5e-12 kT; in two MBAR fits with two or three rows per state (72 and 38 rows, errors up to 5.7 and 349 kT) the errors differ by 1.0e-9 and 4.4e-4 kT |
+| forward and backward convergence | within 2.9e-12 kT |
+
+Those two fits were also worked out to 50 digits (`scripts/reference/mbar_exact.py`): the errors
+from FELens are within 8.6e-14 and 7.8e-8 kT of that answer, those from alchemlyb within 1.0e-9 and
+4.4e-4 kT.
 
 And on the AMBER data sets of alchemtest (BACE, TYK2, a solvated molecule with dV/dλ only,
 and its files that are broken on purpose; 109 files):
@@ -71,9 +75,9 @@ and its files that are broken on purpose; 109 files):
 | values read from the files | 1,444,643 compared, all bit-identical |
 | TI | within 6.4e-14 kT |
 | BAR | within 1.4e-14 kT |
-| MBAR: ΔG, its error, overlap matrix | within 2.1e-13 kT |
+| MBAR: ΔG, its error, overlap matrix | within 2.8e-14 kT |
 | rows kept by thinning, with and without burn-in removal | the same rows in 359 of 359 cases |
-| estimators on the thinned rows, convergence | within 3.6e-13 kT |
+| estimators on the thinned rows, convergence | within 1.4e-13 kT |
 | files alchemlyb refuses | all 9 refused, with the reason |
 
 The differences are absolute, for free energies of up to 102 kT. They come from rounding and from
@@ -86,6 +90,8 @@ reference tables with alchemlyb first (about 300 MB each, not in the repository)
 
 ```
 python scripts/reference/alchemlyb_ref.py validation/reference
+python scripts/reference/mbar_exact.py validation/reference expanded_ensemble_case_1.AllStates
+python scripts/reference/mbar_exact.py validation/reference expanded_ensemble_case_2.AllStates
 npm run compare-alchemlyb -- validation/reference --write validation/alchemlyb-gromacs.md
 python scripts/reference/alchemlyb_ref.py validation/reference-amber amber
 npm run compare-alchemlyb -- validation/reference-amber --write validation/alchemlyb-amber.md
@@ -116,16 +122,19 @@ python scripts/reference/gmx_energy_ref.py runs runs/alchemlyb.json
 npm run compare-gmx-energy -- runs --write validation/gmx-energy-edr.md
 ```
 
-The page gives the same numbers in Chrome, Firefox and WebKit (the engine of Safari): on five
-inputs the results differ by at most 3.4e-14 kT between the browsers. In Chrome on a laptop the
-benzene set (21 windows, 84,021 rows) takes 3 s, a copy of it with 100,000 rows per window 76 s
-and 3.6 GB of memory, and one with 300,000 rows per window (1.1 GB of files) 8 min and 7 GB.
-The versions, the table and the commands are in
+The page gives the same numbers in Chrome, Firefox and WebKit (the engine of Safari): on seven
+inputs the results differ by at most 6.2e-13 kT between the browsers. In Chrome on a laptop the
+benzene set (21 windows, 84,021 rows) takes 0.8 s, a copy of it with 100,000 rows per window
+(382 MB of files) 12 s and 1.2 GB of memory, and one with 1.6 million rows per window (6.2 GB of
+files) 2.9 min and 10.8 GB. The versions, the table and the commands are in
 [validation/browsers-and-cost.md](validation/browsers-and-cost.md).
 
 Where FELens differs from alchemlyb on purpose:
 
 - The temperature is read from the file; alchemlyb asks for it.
+- MBAR takes the steps of pymbar with the same equations, but computes the exponentials of the
+  reduced potentials once and follows the weights from step to step by multiplications. This
+  changes the last digits only, and long runs take a fraction of the time.
 - States that are listed in the files but have no samples do not stop MBAR. Results are given
   between the first and the last sampled state, and the page says so. (alchemlyb 2.5.0 raises
   an error for such input with its default settings.)
@@ -154,8 +163,9 @@ Where FELens differs from alchemlyb on purpose:
   file, as alchemlyb does, not read from the TIME(PS) column. The results do not depend on
   them.
 - Block averages, bootstrap errors, λ-schedule suggestions.
-- Very long runs: Chrome cannot take more than about 1.1 to 1.5 GB of text in one drop and
-  stops with an out-of-memory message (see
+- Very long runs: the numbers of all open files stay in memory. 6.2 GB of files in one drop were
+  read in Chrome on a laptop with 36 GB of memory, and more was not tried; where the memory does
+  not suffice the page says so (see
   [validation/browsers-and-cost.md](validation/browsers-and-cost.md)).
 - Safari itself, phones and older browsers have not been tried.
 
@@ -163,7 +173,7 @@ Where FELens differs from alchemlyb on purpose:
 
 FELens re-implements calculations of [pymbar](https://github.com/choderalab/pymbar) (MIT) and
 [alchemlyb](https://github.com/alchemistry/alchemlyb) (BSD-3-Clause); the sample and the test
-fixtures are cut from the benzene, BACE and TYK2 data sets of
+fixtures are cut from the benzene, BACE, TYK2 and expanded-ensemble data sets of
 [alchemtest](https://github.com/alchemistry/alchemtest) (data sets: CC0). The layout of the
 `.edr` file was learned from the [GROMACS](https://www.gromacs.org) source (LGPL-2.1; no code
 copied), and the `.edr` test files are small runs made for this project. Details and licence
