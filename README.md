@@ -7,7 +7,7 @@ and the estimators run in the browser tab; nothing is uploaded and nothing has t
 
 **Live app:** https://strawberryhunter.github.io/felens/
 
-Status: early (0.4). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
+Status: early (0.5). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
 [What is missing](#what-is-missing).
 
 ## What it does
@@ -27,7 +27,11 @@ Status: early (0.4). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
 - Thins correlated samples before the estimators, optionally after dropping the part before
   equilibration. Every row can be used instead.
 - Gives ΔG per leg by thermodynamic integration (trapezoid rule), BAR and MBAR with standard
-  errors, in kcal/mol, kJ/mol or kT, and a signed sum over legs.
+  errors, in kcal/mol, kJ/mol or kT.
+- Subtracts the solvent leg from the complex leg of a binding calculation and adds the errors in
+  quadrature, one line for every pair of ligands that is open; see
+  [Complex minus solvent](#complex-minus-solvent). A sum over all legs, each with the sign you
+  choose, is there too.
 - Shows, per leg: ΔG between neighbouring states for the three estimators, the MBAR overlap
   matrix, ⟨dH/dλ⟩ along λ, and the forward and backward convergence. Every figure has its
   numbers as a table and downloads as SVG, PNG or CSV.
@@ -36,6 +40,30 @@ Status: early (0.4). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
   windows that cover less than half of the median time, neighbours with an overlap below
   0.03, states that are listed in the files but were never simulated, an estimator that
   cannot run and why. The table of results marks the legs that have warnings.
+
+## Complex minus solvent
+
+Two legs are a pair when their folder names differ in one word only, upper or lower case:
+
+- on one side `complex`, `cplx`, `com`, `bound`, `protein` or `prot`;
+- on the other `solvent`, `solvated`, `solv`, `solution`, `water`, `wat`, `aqueous`, `aq`,
+  `ligand`, `ligands`, `lig`, `unbound` or `free`.
+
+So `A~B/complex` and `A~B/solvent` give one line, `A~C/complex` and `A~C/solvent` the next. Legs
+that hold one part of the path each are added first, when their folders say so (`decharge`, `vdw`,
+`recharge`, `coul`, `restraints` and the like). Repeats (`rep1`, `rep2`) are never added: each is a
+line of its own.
+
+The line gives a reason in place of a number when a leg or a part has no partner, when more than
+one leg fits, or when the two legs do not begin and end at the same λ. A restraint that only the
+complex has is added to it.
+
+If λ turns ligand A into ligand B, the value is ΔΔG of binding, and negative means that B binds more
+strongly. If λ decouples the ligand, it is minus the binding free energy, before the standard-state
+correction for restraints, which FELens does not work out.
+
+Where the names do not tell, or with `All legs`, every leg has a sign to choose and the table ends
+with their sum. The CSV holds the lines as `complex - solvent`, before the legs.
 
 ## Run it
 
@@ -81,6 +109,10 @@ and its files that are broken on purpose; 109 files):
 | rows kept by thinning, with and without burn-in removal | the same rows in 359 of 359 cases |
 | estimators on the thinned rows, convergence | within 1.4e-13 kT |
 | files alchemlyb refuses | all 9 refused, with the reason |
+
+Complex minus solvent was checked on the three sets that have both legs (ABFE, BACE and TYK2),
+from the files to the line on the page: within 1.4e-13 kT of the same sums over the legs of
+alchemlyb, on all rows and on the thinned ones.
 
 The differences are absolute, for free energies of up to 102 kT. They come from rounding and from
 the tolerance of the solvers, and their last digits change with the version of Node.js (these are
@@ -171,6 +203,7 @@ Where FELens differs from alchemlyb on purpose:
   file, as alchemlyb does, not read from the TIME(PS) column. The results do not depend on
   them.
 - Block averages, bootstrap errors, λ-schedule suggestions.
+- Networks of ligand pairs: cycle closure, and a mean over repeats.
 - Very long runs: the numbers of all open files stay in memory. 6.2 GB of files at once were
   read in Chrome on a laptop with 36 GB of memory, and more was not tried; where the memory does
   not suffice the page says so (see
