@@ -12,6 +12,7 @@ calculations was followed from their source.
 | Layout of the GROMACS energy file and of its free-energy blocks: which block holds what, in which order and type | GROMACS 2025 source (`fileio/enxio.cpp`, `mdlib/mdebin_bar.cpp`, `gmxana/gmx_energy.cpp`), read to learn the file format; no code copied. The frame reader is adapted from the energy-file reader of MDLens (same author) | GROMACS: LGPL-2.1 (format only) | `src/lib/gmxEdr.ts` |
 | Statistical inefficiency, detection of the equilibrated part, thinning to independent samples | pymbar 4.0.3 (`timeseries`), as above | MIT, `licenses/pymbar-LICENSE.txt` | `src/lib/preprocess.ts` |
 | Which series is thinned and how (`decorrelate_dhdl`, `decorrelate_u_nk`), forward and backward convergence | alchemlyb 2.5.0, as above | BSD-3-Clause, `licenses/alchemlyb-LICENSE.txt` | `src/lib/preprocess.ts`, `src/lib/convergence.ts` |
+| Weighted least squares over a network of pairs, compared with cinnabar | method of H. Xu, J. Chem. Inf. Model. 59, 4720 (2019), as in cinnabar 0.6.1 (MIT, Copyright (c) 2020 Hannah Bruce Macdonald); no code copied | method only | `src/lib/cycles.ts` |
 
 Test data:
 

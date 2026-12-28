@@ -1,7 +1,7 @@
 {
   "name": "felens",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc",
     "compare-alchemlyb": "vite-node scripts/compare-alchemlyb.ts",
-    "compare-gmx-energy": "vite-node scripts/compare-gmx-energy.ts"
+    "compare-gmx-energy": "vite-node scripts/compare-gmx-energy.ts",
+    "compare-cinnabar": "vite-node scripts/compare-cinnabar.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.1.0",

@@ -153,3 +153,53 @@ describe("Summary of repeats", () => {
     expect(cardOf(benzene, Object.keys(benzene), "all")).not.toContain("SD/√n");
   });
 });
+
+describe("Summary of cycles", () => {
+  const texts = (...args: Parameters<typeof rowsOf>) => rowsOf(...args).map((row) => row.text);
+  const pairsWith = (values: Record<string, number>) => Object.fromEntries(Object.entries(values).flatMap(([pair, deltaF]) => [[`${pair}/complex`, computed(`${pair}/complex`, [], deltaF)], [`${pair}/solvent`, computed(`${pair}/solvent`, [], 0)]]));
+  // 1 + 2 - 2.4 = 0.6, with 0.14 for every pair
+  const triangle = pairsWith({ "A~B": 1, "B~C": 2, "A~C": 2.4 });
+
+  it("gives the sum around every cycle, and the pairs after closure with what they were", () => {
+    expect(texts(triangle, undefined, "cycles", "B~C/solvent")).toEqual([
+      "A → B → C → A – 0.60 ± 0.24 –",
+      expect.stringMatching(/^After closure TI /),
+      "A~B – 0.80 ± 0.12 was 1.00 ± 0.14 –",
+      "B~C – 1.80 ± 0.12 was 2.00 ± 0.14 –",
+      "A~C – 2.60 ± 0.12 was 2.40 ± 0.14 –",
+    ]);
+    expect(rowsOf(triangle, undefined, "cycles", "B~C/solvent").map((row) => row.markup.includes('aria-selected="true"'))).toEqual([false, false, false, true, false]);
+  });
+
+  it("offers the view only where there is a cycle", () => {
+    const labels = (page: string) => [...page.matchAll(/role="radio"[^>]*>([^<]*)</g)].map((m) => m[1]);
+    expect(labels(cardOf(triangle, Object.keys(triangle), "pairs")).slice(0, 3)).toEqual(["Complex − solvent", "Cycles", "All legs"]);
+    const star = pairsWith({ "A~B": 1, "A~C": 2 });
+    expect(labels(cardOf(star, Object.keys(star), "cycles")).slice(0, 2)).toEqual(["Complex − solvent", "All legs"]);
+    expect(texts(star, undefined, "cycles")).toEqual(texts(star, undefined, "pairs"));
+  });
+
+  it("puts the cycle that is furthest off first, with a warning, once all legs are in", () => {
+    const two = pairsWith({ "A~B": 1, "B~C": 1, "A~C": 2, "C~D": 1, "A~D": 6 });
+    expect(texts(two, undefined, "cycles").slice(0, 2)).toEqual(["A → C → D → A 1 warning – −3.00 ± 0.24 –", "A → B → C → A – 0.00 ± 0.24 –"]);
+    const { "A~D/solvent": _, ...some } = two;
+    const [first, second] = rowsOf(some, Object.keys(two), "cycles");
+    expect([first.text, second.text]).toEqual(["A → B → C → A – 0.00 ± 0.24 –", "A → C → D → A"]);
+    expect(second.markup).toContain("animate-pulse");
+  });
+
+  it("lists eight cycles at first and says how many there are", () => {
+    const names = ["A", "B", "C", "D", "E"];
+    const all = pairsWith(Object.fromEntries(names.flatMap((a, i) => names.slice(i + 1).map((b) => [`${a}~${b}`, 1]))));
+    const rows = texts(all, undefined, "cycles");
+    expect(rows.slice(8, 10)).toEqual(["Show all 10 cycles", expect.stringMatching(/^After closure TI /)]);
+    expect(rows).toHaveLength(20);
+  });
+
+  it("closes over the means where there are repeats", () => {
+    const repeated = { ...pairsWith({ "A~B/rep1": 1, "A~B/rep2": 2, "B~C": 2, "A~C": 2.5 }) };
+    const rows = texts(repeated, undefined, "cycles");
+    expect(rows[0]).toBe("A → B → C → A – 1.00 ± 0.54 –");
+    expect(rows[2]).toMatch(/^A~B mean of 2 repeats – .* was 1\.50 ± 0\.50 –$/);
+  });
+});

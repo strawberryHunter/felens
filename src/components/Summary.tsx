@@ -3,7 +3,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import { sumLegs, type Estimate, type LegAnalysis } from "../lib/analysis";
 import type { EnergyUnit } from "../lib/constants";
 import { ESTIMATORS } from "../lib/figureData";
-import { decimalsFor, formatNumber, inUnit, resultsCsv } from "../lib/format";
+import { closeNetwork, cycleName, cycleRow, findNetworks, offBy, openCycles, type Change } from "../lib/cycles";
+import { decimalsFor, formatEstimate, formatNumber, inUnit, resultsCsv } from "../lib/format";
 import { legsOf, pairLegs, pairResult, pairRow, pairWarnings, type NoResult, type Pair } from "../lib/pairs";
 import { meanRow, repeatResult, repeatSets, spreadWarnings, type Repeat, type RepeatSet } from "../lib/repeats";
 import type { LegInfo } from "../lib/session";
@@ -26,13 +27,17 @@ const UNITS: { value: EnergyUnit; label: string }[] = [
   { value: "kT", label: "kT" },
 ];
 
-/** What the table adds up: complex minus solvent for every pair of legs, or all legs with signs the user sets. */
-export type SumView = "pairs" | "all";
+/** What the table adds up: complex minus solvent for every pair of legs, these pairs around cycles, or all legs with signs the user sets. */
+export type SumView = "pairs" | "cycles" | "all";
 
 const VIEWS: { value: SumView; label: string; title: string }[] = [
   { value: "pairs", label: "Complex − solvent", title: "One result for each two legs whose folder names differ only in the word for complex and solvent" },
+  { value: "cycles", label: "Cycles", title: "The sum of the pairs around every cycle of ligands, which has to be zero, and the pairs after closure" },
   { value: "all", label: "All legs", title: "One sum of all legs, each with the sign you choose" },
 ];
+
+/** How many cycles are listed before all are asked for. */
+const CYCLES_SHOWN = 8;
 
 const PULSE = <span className="inline-block h-3 w-24 animate-pulse rounded bg-raised align-middle" />;
 
@@ -82,14 +87,15 @@ function HeadRow({ title, states, unit }: { title: string; states?: string; unit
 }
 
 /** How a row of the table looks that can be selected. */
-const rowClass = (selected: boolean, stale: boolean | undefined) => cx("cursor-pointer transition-colors", selected ? "bg-accent/[0.06]" : "hover:bg-raised/50", stale && "opacity-50");
+const rowClass = (selected: boolean, stale: boolean | undefined, still = false) => cx("transition-colors", !still && "cursor-pointer", selected ? "bg-accent/[0.06]" : !still && "hover:bg-raised/50", stale && "opacity-50");
 
-/** Complex minus solvent, or a mean over repeats. A reason that holds for every estimator takes the place of the numbers. */
+/** Complex minus solvent, a mean over repeats or the sum around a cycle. `before` stands below the numbers. A reason that holds for every estimator takes the place of the numbers. */
 function ResultLine({
   title,
   note,
   warnings,
   cells,
+  before,
   waiting,
   stale,
   decimals,
@@ -101,16 +107,17 @@ function ResultLine({
   note: string;
   warnings: string[];
   cells: (Estimate | NoResult)[];
+  before?: (Estimate | NoResult)[];
   waiting: boolean;
   stale: boolean;
   decimals: number;
   selected: boolean;
-  onSelect: () => void;
+  onSelect?: () => void;
   children?: ReactNode;
 }) {
   const reason = cells.every((cell) => "reason" in cell) ? cells.find((cell) => !cell.absent)?.reason : undefined;
   return (
-    <tr onClick={onSelect} aria-selected={selected} className={rowClass(selected, stale)}>
+    <tr onClick={onSelect} aria-selected={selected} className={rowClass(selected, stale, !onSelect)}>
       <td colSpan={2} className="border-b border-line/70 px-5 py-3">
         <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           {children}
@@ -127,6 +134,11 @@ function ResultLine({
         cells.map((cell, i) => (
           <td key={ESTIMATORS[i]} className="whitespace-nowrap border-b border-line/70 px-5 py-3 text-right tabular-nums">
             {waiting ? PULSE : "reason" in cell ? <Value estimate={undefined} decimals={decimals} reason={cell.reason} /> : <Value estimate={cell} decimals={decimals} />}
+            {!waiting && before && !("reason" in cell) && !("reason" in before[i]) && (
+              <span className="block text-[12.5px] text-muted">
+                was {formatEstimate(before[i], decimals)}
+              </span>
+            )}
           </td>
         ))
       )}
@@ -160,6 +172,7 @@ export function Summary({
   onSelect: (id: string) => void;
 }) {
   const [failure, setFailure] = useState<string | null>(null);
+  const [allCycles, setAllCycles] = useState(false);
   const analyses = legs.map((leg) => valueOf(results[leg.id]));
   const total = (a: LegAnalysis | undefined, name: (typeof ESTIMATORS)[number]): Estimate | undefined => {
     const r = a && (name === "TI" ? a.ti : name === "BAR" ? a.bar : a.mbar);
@@ -171,7 +184,7 @@ export function Summary({
   // kT is a different amount of energy at every temperature: legs at different temperatures cannot be added in kT.
   const mixed = unit === "kT" && new Set(legs.map((l) => l.temperature)).size > 1;
   const pairs = useMemo(() => pairLegs(legs), [legs]);
-  const paired = view === "pairs" && pairs.length > 0;
+  const paired = view !== "all" && pairs.length > 0;
   const byId = new Map(done.map((a) => [a.id, a]));
   const inSolvent = new Set(pairs.flatMap((pair) => pair.parts.map((part) => part.solvent)));
   const sign = (id: string) => signs[id] ?? (inSolvent.has(id) ? -1 : 1);
@@ -187,6 +200,10 @@ export function Summary({
   const setOf = (pair: Pair | undefined) => pairSets.find((set) => set.items.some((item) => item === pair));
   const lines = pairs.filter((pair) => (setOf(pair)?.items[0] ?? pair) === pair);
   const repeats = setOf(chosen);
+  // Cycles run over these lines: a pair that was repeated counts once, with its mean.
+  const names = lines.map((pair) => setOf(pair)?.name ?? pair.name);
+  const networks = useMemo(() => findNetworks(names), [names.join("\n")]);
+  const cycling = view === "cycles" && networks.length > 0;
   const items = legs.flatMap((leg) => {
     const set = legSets.find((one) => one.items.some((item) => item.leg === leg));
     return set && set.items[0].leg !== leg ? [] : [{ leg, set, label: set ? set.name || "All repeats" : leg.label }];
@@ -206,12 +223,36 @@ export function Summary({
     const result = set ? meanOfLegs(set).results[ESTIMATORS.indexOf(name)] : legResult(leg, name);
     return "reason" in result ? undefined : result;
   };
+  /** The lines as changes from one ligand to another, by every estimator in turn. */
+  const changes = () => {
+    const of = lines.map((pair, i) => {
+      const set = setOf(pair);
+      return { name: names[i], legs: set ? set.items.flatMap(legsOf) : legsOf(pair), results: set ? meanOfPairs(set).results : ESTIMATORS.map((name) => pairResult(pair, byId, name, unit)) };
+    });
+    return ESTIMATORS.map((_, k) => of.map(({ name, legs, results }): Change => ({ name, legs, result: results[k] })));
+  };
+  const closures = (given: Change[][]) =>
+    networks.map((network) => {
+      const closed = ESTIMATORS.map((name, k) => closeNetwork(network, given[k], byId, name));
+      const place = network.place && `${network.place}/`;
+      return {
+        cycles: network.cycles.map((cycle, i) => ({ name: `${place}${cycleName(network, cycle)}`, items: cycle.steps.map((step) => network.edges[step.edge].item), cells: closed.map((one) => one.cycles[i]) })),
+        adjusted: network.edges.map(({ item }, i) => ({ item, cells: closed.map((one) => one.adjusted[i]) })),
+      };
+    });
   const isStale = (ids: string[]) => ids.some((id) => results[id] && results[id].token !== token);
   const csvRows = () => {
     const row = (name: string, kind: string, count: number, results: (Estimate | NoResult)[], temperature: number) => meanRow(name, kind, count, temperature, Object.fromEntries(ESTIMATORS.map((estimator, i) => [estimator, results[i]])));
     if (!paired) return legSets.map((set) => row(set.name, "total", set.items.length, meanOfLegs(set).results, set.items[0].leg.temperature));
     const pairRows = pairs.map((pair) => pairRow(pair, byId, unit));
-    return [...pairSets.map((set) => row(set.name, "complex - solvent", set.items.length, meanOfPairs(set).results, pairRows[pairs.indexOf(set.items[0])].temperature)), ...pairRows];
+    const byName = (results: (Estimate | NoResult)[]) => Object.fromEntries(ESTIMATORS.map((estimator, i) => [estimator, results[i]]));
+    const given = networks.length > 0 ? changes() : [];
+    const temperature = (item: number) => byId.get(given[0][item].legs[0])?.temperature ?? Number.NaN;
+    const cycleRows = closures(given).flatMap(({ cycles, adjusted }) => [
+      ...adjusted.map(({ item, cells }) => cycleRow(names[item], "complex - solvent after cycle closure", temperature(item), byName(cells))),
+      ...cycles.map(({ name, items, cells }) => cycleRow(name, "sum around a cycle", temperature(items[0]), byName(cells))),
+    ]);
+    return [...pairSets.map((set) => row(set.name, "complex - solvent", set.items.length, meanOfPairs(set).results, pairRows[pairs.indexOf(set.items[0])].temperature)), ...pairRows, ...cycleRows];
   };
 
   const signButton = (id: string, label: string) => (
@@ -294,11 +335,70 @@ export function Summary({
       />
     );
   };
+  const cycleLines = () => {
+    const given = changes();
+    const closed = closures(given);
+    const legsIn = (items: number[]) => items.flatMap((item) => given[0][item].legs);
+    const waits = (items: number[]) => legsIn(items).some((id) => !results[id]);
+    const cycles = closed.flatMap((one) => one.cycles);
+    const worst = (cells: (Estimate | NoResult)[]) => Math.max(...cells.map(offBy));
+    // Sorted once all are there, so that the lines do not change places while results come in.
+    if (!cycles.some(({ items }) => waits(items))) cycles.sort((a, b) => worst(b.cells) - worst(a.cells));
+    const adjusted = closed.flatMap((one) => one.adjusted);
+    // One result changes every pair of a network, so all of them wait for it.
+    const waiting = waits(adjusted.map(({ item }) => item));
+    return [
+      ...(allCycles ? cycles : cycles.slice(0, CYCLES_SHOWN)).map(({ name, items, cells }) => (
+        <ResultLine
+          key={`cycle ${name}`}
+          title={name}
+          note=""
+          warnings={waits(items) ? [] : openCycles(Object.fromEntries(ESTIMATORS.map((estimator, i) => [estimator, cells[i]])))}
+          cells={cells}
+          waiting={waits(items)}
+          stale={isStale(legsIn(items))}
+          decimals={decimals}
+          selected={false}
+        />
+      )),
+      cycles.length > CYCLES_SHOWN && !allCycles && (
+        <tr key="more">
+          <td colSpan={5} className="px-5 py-2.5">
+            <Button size="sm" onClick={() => setAllCycles(true)}>
+              {`Show all ${cycles.length} cycles`}
+            </Button>
+          </td>
+        </tr>
+      ),
+      <HeadRow key="after" title="After closure" unit={unit} />,
+      ...adjusted.map(({ item, cells }) => {
+        const set = setOf(lines[item]);
+        const { legs: ids } = given[0][item];
+        return (
+          <ResultLine
+            key={`after ${names[item]}`}
+            title={names[item]}
+            note={set ? `mean of ${set.items.length} repeats` : ""}
+            warnings={[]}
+            cells={cells}
+            before={given.map((one) => one[item].result)}
+            waiting={waiting}
+            stale={isStale(legs.map((leg) => leg.id))}
+            decimals={decimals}
+            selected={ids.some((id) => id === selected)}
+            onSelect={() => onSelect(ids[0])}
+          />
+        );
+      }),
+    ];
+  };
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 px-5 pb-3 pt-4">
         <h2 className="mr-auto text-[15px] font-semibold tracking-tight text-ink">Free energy difference</h2>
-        {pairs.length > 0 && <Segmented value={view} options={VIEWS} onChange={onView} className="w-[230px]" />}
+        {pairs.length > 0 && (
+          <Segmented value={view === "cycles" && !cycling ? "pairs" : view} options={VIEWS.filter(({ value }) => value !== "cycles" || networks.length > 0)} onChange={onView} className={networks.length > 0 ? "w-[300px]" : "w-[230px]"} />
+        )}
         <Segmented value={unit} options={UNITS} onChange={onUnit} className="w-[230px]" />
         <Button
           size="sm"
@@ -314,17 +414,19 @@ export function Summary({
       </div>
       <div className="overflow-x-auto">
         <table className="w-full border-separate border-spacing-0 text-[14px]">
-          <thead>{paired ? <HeadRow title="Complex − solvent" unit={unit} /> : <HeadRow title="Leg" states="States" unit={unit} />}</thead>
+          <thead>{paired ? <HeadRow title={cycling ? "Sum around the cycle" : "Complex − solvent"} unit={unit} /> : <HeadRow title="Leg" states="States" unit={unit} />}</thead>
           <tbody>
+            {cycling && cycleLines()}
             {paired &&
+              !cycling &&
               lines.map((pair) => {
                 const set = setOf(pair);
                 return set ? pairMeanLine(set, lines.length > 1 && set === repeats) : pairLine(pair, lines.length > 1 && pair === chosen);
               })}
-            {paired && repeats && <HeadRow title={repeats.name ? `Repeats of ${repeats.name}` : "Repeats"} unit={unit} />}
-            {paired && repeats?.items.map((pair) => pairLine(pair, pair === chosen))}
-            {paired && <HeadRow title={heading} states="States" unit={unit} />}
-            {(paired ? listed : []).map((leg) => legLine(leg))}
+            {paired && !cycling && repeats && <HeadRow title={repeats.name ? `Repeats of ${repeats.name}` : "Repeats"} unit={unit} />}
+            {paired && !cycling && repeats?.items.map((pair) => pairLine(pair, pair === chosen))}
+            {paired && !cycling && <HeadRow title={heading} states="States" unit={unit} />}
+            {(paired && !cycling ? listed : []).map((leg) => legLine(leg))}
             {!paired &&
               items.flatMap(({ leg, set, label }) => {
                 const button = items.length > 1 && signButton(leg.id, label);
@@ -374,7 +476,13 @@ export function Summary({
           {failure}
         </p>
       )}
-      {paired && (
+      {cycling && (
+        <p className="border-t border-line px-5 pt-2.5 text-[12.5px] leading-relaxed text-muted">
+          Changing A into B, B into C and C back into A has to add up to zero. What is left shows how far the pairs are off, and a sum of more than three times its error is marked. For every pair the shortest cycles it is in are listed. After closure the pairs fit each other: weighted
+          least squares spreads the sums over them, more to the pairs with large errors. The errors after closure hold only where the cycles close within theirs, and closing does not show an error that all pairs share. The name A~B has to mean A at λ = 0.
+        </p>
+      )}
+      {paired && !cycling && (
         <p className="border-t border-line px-5 pt-2.5 text-[12.5px] leading-relaxed text-muted">
           Two legs are subtracted when their folder names differ in one word only: complex, bound or protein against solvent, water, ligand or free. If λ turns ligand A into B, this is ΔΔG of binding, and negative means that B binds more strongly. If λ decouples the ligand, it is minus the
           binding free energy, before the standard-state correction for restraints.
