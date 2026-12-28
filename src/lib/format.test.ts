@@ -67,4 +67,14 @@ describe("resultsCsv", () => {
       "leg,estimator,kind,from_state,to_state,from_lambda,to_lambda,delta_g,error,unit,temperature_K\n" + "Coulomb,TI,total,0,1,0 0,1 0,2,0.1,kT,300\n" + "Coulomb,TI,step,0,1,0 0,1 0,2,0.1,kT,300\n",
     );
   });
+
+  it("begins with complex minus solvent where there are pairs", () => {
+    const pairs = [
+      { name: "A~B", temperature: 300, estimates: { TI: { deltaF: -0.5, dDeltaF: 0.2 }, MBAR: { deltaF: -0.25, dDeltaF: 0.125 } } },
+      { name: "A~C", temperature: Number.NaN, estimates: {} },
+    ];
+    expect(resultsCsv([], "kcal/mol", pairs)).toBe(
+      "leg,estimator,kind,from_state,to_state,from_lambda,to_lambda,delta_g,error,unit,temperature_K\n" + "A~B,TI,complex - solvent,,,,,-0.5,0.2,kcal/mol,300\n" + "A~B,MBAR,complex - solvent,,,,,-0.25,0.125,kcal/mol,300\n",
+    );
+  });
 });

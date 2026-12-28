@@ -37,6 +37,14 @@ Decorrelation and convergence. "Rows kept" counts the files whose kept rows are 
 | water_particle_without_energy / AllStates | 38 of 38 | 38 of 38 | 76 of 76 | 7.1e-15 / 2.8e-17 | 7.1e-15 / 1.8e-15 | 1.5e-14 / 1.9e-15 / 2.4e-15 | 3.6e-15 / 5.3e-15 / 3.7e-14 |
 
 Total: the kept rows are the same in 982 of 982 decorrelations.
+
+Complex minus solvent, worked out as on the page: the files sorted into legs, the legs paired by the names of their folders, every leg taken from its first to its last sampled state. In kcal/mol; in brackets the differences of the value / of its error from the same sums over the legs of alchemlyb, in kT.
+
+| data set | legs | rows | TI | BAR | MBAR |
+|---|---|---|---|---|---|
+| ABFE | complex − ligand | all | 13.74 ± 0.11 (3.6e-15 / 8.3e-17) | 13.82 ± 0.08 (7.1e-15 / 2.8e-17) | 14.00 ± 0.10 (1.8e-14 / 2.5e-16) |
+| ABFE | complex − ligand | kept | 13.79 ± 0.15 (7.1e-15 / 0) | 13.97 ± 0.11 (7.1e-15 / 1.7e-16) | 14.19 ± 0.13 (1.4e-13 / 4.2e-15) |
+
 Limits: values read 1e-12 (relative); ΔF and errors TI 1e-10, BAR 1e-8, MBAR 1e-8 kT; 0.000001 relative to max(1, |value|) where the reference error is above 10 kT.
 
 Notes on the reference:

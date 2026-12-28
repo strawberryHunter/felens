@@ -11,7 +11,8 @@ export interface FigureTable {
   rows: (string | number)[][];
 }
 
-function summary(a: LegAnalysis, name: EstimatorName): EstimatorSummary | undefined {
+/** The result of one estimator for a leg. */
+export function summary(a: LegAnalysis, name: EstimatorName): EstimatorSummary | undefined {
   return name === "TI" ? a.ti : name === "BAR" ? a.bar : a.mbar;
 }
 

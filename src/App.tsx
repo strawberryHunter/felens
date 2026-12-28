@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Landing } from "./components/Landing";
 import { LegDetail } from "./components/LegDetail";
 import { Rail } from "./components/Rail";
-import { Summary, valueOf, type Entry } from "./components/Summary";
+import { Summary, valueOf, type Entry, type SumView } from "./components/Summary";
 import { TopBar } from "./components/TopBar";
 import type { AnalysisOptions, LegAnalysis, RejectedFile } from "./lib/analysis";
 import type { EnergyUnit } from "./lib/constants";
@@ -30,6 +30,7 @@ export default function App() {
   const [results, setResults] = useState<Record<string, Entry<LegAnalysis>>>({});
   const [convergence, setConvergence] = useState<Record<string, Entry<ConvergencePoint[]>>>({});
   const [selected, setSelected] = useState<string | null>(null);
+  const [view, setView] = useState<SumView>("pairs");
   const [signs, setSigns] = useState<Record<string, 1 | -1>>({});
   const [wanted, setWanted] = useState<EstimatorName>("MBAR");
   const [busy, setBusy] = useState<string | null>(null);
@@ -77,6 +78,7 @@ export default function App() {
     setRejected([]);
     setIgnored(0);
     setSelected(null);
+    setView("pairs");
     setSigns({});
     setError(null);
   }, []);
@@ -193,6 +195,8 @@ export default function App() {
               token={token}
               unit={unit}
               onUnit={setUnit}
+              view={view}
+              onView={setView}
               signs={signs}
               onSign={(id, sign) => setSigns((old) => ({ ...old, [id]: sign }))}
               selected={selected}

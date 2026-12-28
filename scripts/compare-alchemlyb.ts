@@ -15,6 +15,8 @@
  *   - the rows kept by the decorrelation, without and with removal of the burn-in;
  *   - the estimators on the kept rows;
  *   - the forward and backward convergence in tenths;
+ *   - complex minus solvent where the names of the legs in a set tell it, worked out by the
+ *     functions the page calls, against the same sums over the legs of alchemlyb;
  *   - that a file alchemlyb refuses is refused by FELens too.
  * It exits with code 1 when a difference is above the limits below.
  * mbar_exact.py adds the MBAR answer to 50 digits to the reference of a leg with few rows. It was
@@ -23,11 +25,13 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseAmberOut } from "../src/lib/amber";
+import { analyzeLeg, groupLegs, parseFiles } from "../src/lib/analysis";
 import { barEstimate } from "../src/lib/bar";
 import { forwardBackward, type EstimatorName } from "../src/lib/convergence";
 import { toReducedPotentials, toTiGroups } from "../src/lib/dataset";
 import { parseGmxDhdl } from "../src/lib/gmxDhdl";
 import { mbarEstimate } from "../src/lib/mbar";
+import { pairLegs, pairResult } from "../src/lib/pairs";
 import { decorrelate } from "../src/lib/preprocess";
 import { tiEstimate } from "../src/lib/ti";
 import type { AlchemData, FreeEnergyMatrix } from "../src/lib/types";
@@ -168,6 +172,8 @@ const notes: string[] = [];
 const readRows: string[] = [];
 const thinRows: string[] = [];
 const refusedRows: string[] = [];
+const pairRows: string[] = [];
+const sets = new Map<string, LegRef[]>();
 const readTotal = new Tally();
 let filesTotal = 0;
 let keptCompared = 0;
@@ -176,6 +182,7 @@ let keptEqual = 0;
 for (const legFile of legFiles) {
   const leg = JSON.parse(readFileSync(join(refDir, legFile), "utf8")) as LegRef;
   const label = `${leg.set} / ${leg.leg}`;
+  sets.set(leg.set, [...(sets.get(leg.set) ?? []), leg]);
   console.error(`comparing ${label} ...`);
   const tally = new Tally();
   // The table of every file per kind; AMBER files hold dV/dλ and the MBAR energies in tables of their own.
@@ -418,6 +425,64 @@ for (const legFile of legFiles) {
   thinRows.push(`| ${label} | ${kept.dhdl[0]} of ${kept.dhdl[1]} | ${kept.unk[0]} of ${kept.unk[1]} | ${kept.burnin[0]} of ${kept.burnin[1]} | ${thinCells.TI} | ${thinCells.BAR} | ${thinCells.MBAR} | ${convCells.join(" / ")} |`);
 }
 
+/** A leg of the reference from its first to its last state, in kT. BAR has errors between neighbours only: these are added in quadrature. */
+function totalOf(ref: EstimatorRef | undefined, name: EstimatorName, what: string): { deltaF: number; variance: number } {
+  if (!ref || ref.error) throw new Error(`No ${name} reference for ${what}.`);
+  const last = ref.states.length - 1;
+  const deltaF = ref.delta_f[0][last];
+  const errors = name === "BAR" ? ref.states.slice(1).map((_, i) => ref.d_delta_f[i][i + 1]) : [ref.d_delta_f[0][last]];
+  if (deltaF === null || errors.includes(null)) throw new Error(`The ${name} reference for ${what} has no total.`);
+  return { deltaF, variance: (errors as number[]).reduce((sum, e) => sum + e * e, 0) };
+}
+
+// Complex minus solvent the way the page works it out: files into legs by their folders, legs into pairs by their names.
+for (const [set, refs] of sets) {
+  if (pairLegs(refs.map(({ leg }) => ({ id: leg, label: leg }))).length === 0) continue;
+  console.error(`comparing complex minus solvent of ${set} ...`);
+  const { parsed, rejected } = parseFiles(
+    refs.flatMap(({ leg, engine, files }) =>
+      files.map(({ input }, i) => {
+        const name = `${i}.${engine === "amber" ? "out" : "xvg"}`;
+        return { name, path: `${set}/${leg}/${name}`, text: readFileSync(join(refDir, input), "utf8") };
+      }),
+    ),
+  );
+  for (const { path, reason } of rejected) failures.push(`${path}: ${reason}`);
+  const legs = groupLegs(parsed);
+  const refOf = new Map(refs.map((ref) => [ref.leg, ref]));
+  for (const thin of [false, true]) {
+    const analyses = new Map(legs.map((leg) => [leg.id, analyzeLeg(leg, { thin, removeBurnin: false })]));
+    for (const pair of pairLegs(legs)) {
+      const cells = ESTIMATORS.map((name) => {
+        const what = `${set} / ${pair.formula} ${name}${thin ? " on kept rows" : ""}`;
+        const ours = pairResult(pair, analyses, name, "kT");
+        const shown = pairResult(pair, analyses, name, "kcal/mol");
+        if ("reason" in ours || "reason" in shown) {
+          failures.push(`${what}: FELens gave no number: ${"reason" in ours ? ours.reason : ""}`);
+          return "FELENS FAILED";
+        }
+        let deltaF = 0;
+        let variance = 0;
+        for (const part of pair.parts) {
+          for (const [id, sign] of [[part.bound, 1], [part.solvent, -1]] as const) {
+            if (id === undefined) continue;
+            const { label } = analyses.get(id)!;
+            const ref = refOf.get(label);
+            const total = totalOf((thin ? ref?.estimators_decorrelated : ref?.estimators)?.[name], name, `${set} / ${label}`);
+            deltaF += sign * total.deltaF;
+            variance += total.variance;
+          }
+        }
+        const dF = difference(ours.deltaF, deltaF);
+        const ddF = difference(ours.dDeltaF, Math.sqrt(variance));
+        if (!(Math.max(dF, ddF) <= ESTIMATE_LIMIT[name])) failures.push(`${what}: differs by ${fmt(dF)} / ${fmt(ddF)} kT (limit ${ESTIMATE_LIMIT[name]})`);
+        return `${shown.deltaF.toFixed(2)} ± ${shown.dDeltaF.toFixed(2)} (${fmt(dF)} / ${fmt(ddF)})`;
+      });
+      pairRows.push(`| ${set} | ${pair.formula} | ${thin ? "kept" : "all"} | ${cells.join(" | ")} |`);
+    }
+  }
+}
+
 const lines: string[] = [];
 lines.push(`Reference: alchemlyb ${versions.alchemlyb}, pymbar ${versions.pymbar}, alchemtest ${versions.alchemtest}. FELens ran under Node.js ${process.version}; the last digits of the differences depend on its version. Differences of ΔF and of its error are absolute, in kT.`);
 lines.push("");
@@ -444,6 +509,15 @@ lines.push("|---|---|---|---|---|---|---|---|");
 lines.push(...thinRows);
 lines.push("");
 lines.push(`Total: the kept rows are the same in ${keptEqual} of ${keptCompared} decorrelations.`);
+if (pairRows.length > 0) {
+  lines.push("");
+  lines.push("Complex minus solvent, worked out as on the page: the files sorted into legs, the legs paired by the names of their folders, every leg taken from its first to its last sampled state. In kcal/mol; in brackets the differences of the value / of its error from the same sums over the legs of alchemlyb, in kT.");
+  lines.push("");
+  lines.push("| data set | legs | rows | TI | BAR | MBAR |");
+  lines.push("|---|---|---|---|---|---|");
+  lines.push(...pairRows);
+  lines.push("");
+}
 lines.push(`Limits: values read ${READ_LIMIT} (relative); ΔF and errors TI ${ESTIMATE_LIMIT.TI}, BAR ${ESTIMATE_LIMIT.BAR}, MBAR ${ESTIMATE_LIMIT.MBAR} kT; ${ILL_CONDITIONED_LIMIT} relative to max(1, |value|) where the reference error is above ${ILL_CONDITIONED_ERROR} kT.`);
 if (notes.length > 0) {
   lines.push("");

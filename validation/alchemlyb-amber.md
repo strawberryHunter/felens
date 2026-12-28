@@ -74,6 +74,16 @@ Decorrelation and convergence. "Rows kept" counts the files whose kept rows are 
 | amber_tyk2 / solvated | 12 of 12 | 12 of 12 | 24 of 24 | 3.6e-14 / 8.3e-17 | 2.1e-14 / 1.1e-14 | 6.4e-14 / 4.7e-15 / 5.4e-15 | 5.0e-14 / 2.1e-14 / 1.4e-13 |
 
 Total: the kept rows are the same in 359 of 359 decorrelations.
+
+Complex minus solvent, worked out as on the page: the files sorted into legs, the legs paired by the names of their folders, every leg taken from its first to its last sampled state. In kcal/mol; in brackets the differences of the value / of its error from the same sums over the legs of alchemlyb, in kT.
+
+| data set | legs | rows | TI | BAR | MBAR |
+|---|---|---|---|---|---|
+| amber_bace | complex (decharge + recharge + vdw) − solvated (decharge + recharge + vdw) | all | -0.55 ± 0.07 (3.1e-15 / 0) | -0.56 ± 0.05 (3.6e-15 / 3.5e-16) | -0.58 ± 0.07 (8.0e-15 / 2.8e-17) |
+| amber_bace | complex (decharge + recharge + vdw) − solvated (decharge + recharge + vdw) | kept | -0.51 ± 0.10 (1.8e-15 / 0) | -0.52 ± 0.07 (9.8e-15 / 1.5e-16) | -0.55 ± 0.09 (6.2e-15 / 2.8e-16) |
+| amber_tyk2 | complex − solvated | all | 0.29 ± 0.08 (9.2e-14 / 5.6e-17) | 0.27 ± 0.06 (1.4e-14 / 2.8e-17) | 0.29 ± 0.07 (2.1e-14 / 5.8e-15) |
+| amber_tyk2 | complex − solvated | kept | 0.35 ± 0.11 (5.7e-14 / 5.6e-17) | 0.20 ± 0.09 (0 / 5.6e-17) | 0.22 ± 0.11 (5.0e-14 / 8.9e-16) |
+
 Limits: values read 1e-12 (relative); ΔF and errors TI 1e-10, BAR 1e-8, MBAR 1e-8 kT; 0.000001 relative to max(1, |value|) where the reference error is above 10 kT.
 
 Notes on the reference:

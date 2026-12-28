@@ -1,9 +1,10 @@
 import { Download, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { sumLegs, type Estimate, type LegAnalysis } from "../lib/analysis";
 import type { EnergyUnit } from "../lib/constants";
 import { ESTIMATORS } from "../lib/figureData";
 import { decimalsFor, formatNumber, inUnit, resultsCsv } from "../lib/format";
+import { legsOf, pairLegs, pairResult, pairRow, pairWarnings, type Pair } from "../lib/pairs";
 import type { LegInfo } from "../lib/session";
 import { download } from "../pick";
 import { Button, Card, cx, Segmented } from "./ui";
@@ -23,6 +24,16 @@ const UNITS: { value: EnergyUnit; label: string }[] = [
   { value: "kJ/mol", label: "kJ/mol" },
   { value: "kT", label: "kT" },
 ];
+
+/** What the table adds up: complex minus solvent for every pair of legs, or all legs with signs the user sets. */
+export type SumView = "pairs" | "all";
+
+const VIEWS: { value: SumView; label: string; title: string }[] = [
+  { value: "pairs", label: "Complex − solvent", title: "One result for each two legs whose folder names differ only in the word for complex and solvent" },
+  { value: "all", label: "All legs", title: "One sum of all legs, each with the sign you choose" },
+];
+
+const PULSE = <span className="inline-block h-3 w-24 animate-pulse rounded bg-raised align-middle" />;
 
 function Value({ estimate, decimals, reason }: { estimate: Estimate | undefined; decimals: number; reason?: string }) {
   if (!estimate || !Number.isFinite(estimate.deltaF)) {
@@ -52,12 +63,82 @@ function WarningCount({ warnings }: { warnings: string[] }) {
   );
 }
 
+function HeadRow({ title, states, unit }: { title: string; states?: string; unit: EnergyUnit }) {
+  const cell = "border-y border-line bg-raised/40 py-2 font-medium";
+  return (
+    <tr className="text-[12px] text-muted">
+      <th colSpan={states ? undefined : 2} className={cx(cell, "px-5 text-left")}>
+        {title}
+      </th>
+      {states && <th className={cx(cell, "px-3 text-right")}>{states}</th>}
+      {ESTIMATORS.map((name) => (
+        <th key={name} className={cx(cell, "px-5 text-right")}>
+          {name} <span className="font-normal">({unit})</span>
+        </th>
+      ))}
+    </tr>
+  );
+}
+
+/** How a row of the table looks that can be selected. */
+const rowClass = (selected: boolean, stale: boolean | undefined) => cx("cursor-pointer transition-colors", selected ? "bg-accent/[0.06]" : "hover:bg-raised/50", stale && "opacity-50");
+
+/** Complex minus solvent for one pair. A reason that holds for every estimator takes the place of the numbers. */
+function PairLine({
+  pair,
+  results,
+  analyses,
+  token,
+  unit,
+  decimals,
+  selected,
+  onSelect,
+}: {
+  pair: Pair;
+  results: Record<string, Entry<LegAnalysis>>;
+  analyses: ReadonlyMap<string, LegAnalysis>;
+  token: object;
+  unit: EnergyUnit;
+  decimals: number;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const legs = legsOf(pair);
+  const waiting = !pair.problem && legs.some((id) => !results[id]);
+  const cells = ESTIMATORS.map((name) => pairResult(pair, analyses, name, unit));
+  const reason = cells.every((cell) => "reason" in cell) ? cells.find((cell) => !cell.absent)?.reason : undefined;
+  return (
+    <tr onClick={onSelect} aria-selected={selected} className={rowClass(selected, legs.some((id) => results[id] && results[id].token !== token))}>
+      <td colSpan={2} className="border-b border-line/70 px-5 py-3">
+        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span className="font-medium text-ink">{pair.name || pair.formula}</span>
+          {pair.name && <span className="text-[12.5px] text-muted">{pair.formula}</span>}
+          <WarningCount warnings={pairWarnings(pair, analyses)} />
+        </span>
+      </td>
+      {!waiting && reason ? (
+        <td colSpan={3} className="border-b border-line/70 px-5 py-3 text-right text-[13px] text-warn">
+          {reason}
+        </td>
+      ) : (
+        cells.map((cell, i) => (
+          <td key={ESTIMATORS[i]} className="whitespace-nowrap border-b border-line/70 px-5 py-3 text-right tabular-nums">
+            {waiting ? PULSE : "reason" in cell ? <Value estimate={undefined} decimals={decimals} reason={cell.reason} /> : <Value estimate={cell} decimals={decimals} />}
+          </td>
+        ))
+      )}
+    </tr>
+  );
+}
+
 export function Summary({
   legs,
   results,
   token,
   unit,
   onUnit,
+  view,
+  onView,
   signs,
   onSign,
   selected,
@@ -68,6 +149,8 @@ export function Summary({
   token: object;
   unit: EnergyUnit;
   onUnit: (unit: EnergyUnit) => void;
+  view: SumView;
+  onView: (view: SumView) => void;
   signs: Record<string, 1 | -1>;
   onSign: (id: string, sign: 1 | -1) => void;
   selected: string | null;
@@ -84,12 +167,21 @@ export function Summary({
   const done = analyses.filter((a): a is LegAnalysis => a !== undefined);
   // kT is a different amount of energy at every temperature: legs at different temperatures cannot be added in kT.
   const mixed = unit === "kT" && new Set(legs.map((l) => l.temperature)).size > 1;
-  const sign = (id: string) => signs[id] ?? 1;
+  const pairs = useMemo(() => pairLegs(legs), [legs]);
+  const paired = view === "pairs" && pairs.length > 0;
+  const byId = new Map(done.map((a) => [a.id, a]));
+  const inSolvent = new Set(pairs.flatMap((pair) => pair.parts.map((part) => part.solvent)));
+  const sign = (id: string) => signs[id] ?? (inSolvent.has(id) ? -1 : 1);
+  // With several pairs only some legs are listed below them: those of the pair the selected leg is in, or those in no pair.
+  const chosen = pairs.find((pair) => legsOf(pair).some((id) => id === selected));
+  const listed = !paired || pairs.length === 1 ? legs : legs.filter(({ id }) => (chosen ? legsOf(chosen).includes(id) : !pairs.some((pair) => legsOf(pair).includes(id))));
+  const heading = !paired || pairs.length === 1 ? "Leg" : chosen ? `Legs of ${chosen.name || chosen.formula}` : "Legs without a pair";
   const temperatures = [...new Set(legs.map((l) => l.temperature))].join(" / ");
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 px-5 pb-3 pt-4">
         <h2 className="mr-auto text-[15px] font-semibold tracking-tight text-ink">Free energy difference</h2>
+        {pairs.length > 0 && <Segmented value={view} options={VIEWS} onChange={onView} className="w-[230px]" />}
         <Segmented value={unit} options={UNITS} onChange={onUnit} className="w-[230px]" />
         <Button
           size="sm"
@@ -97,7 +189,7 @@ export function Summary({
           disabled={done.length === 0}
           onClick={() => {
             setFailure(null);
-            download("felens-results.csv", new Blob([resultsCsv(done, unit)], { type: "text/csv" })).catch((error: unknown) => setFailure(error instanceof Error ? error.message : String(error)));
+            download("felens-results.csv", new Blob([resultsCsv(done, unit, paired ? pairs.map((pair) => pairRow(pair, byId, unit)) : [])], { type: "text/csv" })).catch((error: unknown) => setFailure(error instanceof Error ? error.message : String(error)));
           }}
         >
           CSV
@@ -105,21 +197,26 @@ export function Summary({
       </div>
       <div className="overflow-x-auto">
         <table className="w-full border-separate border-spacing-0 text-[14px]">
-          <thead>
-            <tr className="text-[12px] text-muted">
-              <th className="border-y border-line bg-raised/40 px-5 py-2 text-left font-medium">Leg</th>
-              <th className="border-y border-line bg-raised/40 px-3 py-2 text-right font-medium">States</th>
-              {ESTIMATORS.map((name) => (
-                <th key={name} className="border-y border-line bg-raised/40 px-5 py-2 text-right font-medium">
-                  {name} <span className="font-normal">({unit})</span>
-                </th>
-              ))}
-            </tr>
-          </thead>
+          <thead>{paired ? <HeadRow title="Complex − solvent" unit={unit} /> : <HeadRow title="Leg" states="States" unit={unit} />}</thead>
           <tbody>
-            {legs.map((leg, i) => {
+            {paired &&
+              pairs.map((pair) => (
+                <PairLine
+                  key={legsOf(pair).join()}
+                  pair={pair}
+                  results={results}
+                  analyses={byId}
+                  token={token}
+                  unit={unit}
+                  decimals={decimals}
+                  selected={pairs.length > 1 && pair === chosen}
+                  onSelect={() => onSelect(legsOf(pair)[0])}
+                />
+              ))}
+            {paired && <HeadRow title={heading} states="States" unit={unit} />}
+            {listed.map((leg) => {
               const entry = results[leg.id];
-              const a = analyses[i];
+              const a = byId.get(leg.id);
               const failed = entry && "error" in entry.value ? entry.value.error : null;
               const states = a ? (a.mbar ?? a.bar ?? a.ti)?.states.length : undefined;
               return (
@@ -127,11 +224,11 @@ export function Summary({
                   key={leg.id}
                   onClick={() => onSelect(leg.id)}
                   aria-selected={leg.id === selected}
-                  className={cx("cursor-pointer transition-colors", leg.id === selected ? "bg-accent/[0.06]" : "hover:bg-raised/50", entry && entry.token !== token && "opacity-50")}
+                  className={rowClass(leg.id === selected, entry && entry.token !== token)}
                 >
                   <td className="border-b border-line/70 px-5 py-3">
                     <span className="flex items-center gap-2.5">
-                      {legs.length > 1 && (
+                      {legs.length > 1 && !paired && (
                         <button
                           type="button"
                           title={sign(leg.id) === 1 ? "Added in the sum. Click to subtract." : "Subtracted in the sum. Click to add."}
@@ -157,14 +254,14 @@ export function Summary({
                   ) : (
                     ESTIMATORS.map((name) => (
                       <td key={name} className="whitespace-nowrap border-b border-line/70 px-5 py-3 text-right tabular-nums">
-                        {a ? <Value estimate={total(a, name)} decimals={decimals} reason={a.unavailable[name]} /> : <span className="inline-block h-3 w-24 animate-pulse rounded bg-raised align-middle" />}
+                        {a ? <Value estimate={total(a, name)} decimals={decimals} reason={a.unavailable[name]} /> : PULSE}
                       </td>
                     ))
                   )}
                 </tr>
               );
             })}
-            {legs.length > 1 && (
+            {legs.length > 1 && !paired && (
               <tr className="bg-raised/30">
                 <td className="px-5 py-3 font-medium text-ink" colSpan={2}>
                   Sum
@@ -189,7 +286,13 @@ export function Summary({
           {failure}
         </p>
       )}
-      <p className="border-t border-line px-5 py-2.5 text-[12.5px] leading-relaxed text-muted">
+      {paired && (
+        <p className="border-t border-line px-5 pt-2.5 text-[12.5px] leading-relaxed text-muted">
+          Two legs are subtracted when their folder names differ in one word only: complex, bound or protein against solvent, water, ligand or free. If λ turns ligand A into B, this is ΔΔG of binding, and negative means that B binds more strongly. If λ decouples the ligand, it is minus the
+          binding free energy, before the standard-state correction for restraints.
+        </p>
+      )}
+      <p className={cx("px-5 py-2.5 text-[12.5px] leading-relaxed text-muted", !paired && "border-t border-line")}>
         From the first to the last sampled state of each leg, ± one standard error, at {temperatures} K. The BAR error of a leg is the errors of its steps added in quadrature.
       </p>
     </Card>
