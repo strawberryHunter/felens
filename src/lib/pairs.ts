@@ -18,7 +18,7 @@ const RESTRAINTS = new Set(["restraint", "restraints", "restr", "boresch"]);
 const PARTS = new Set([...RESTRAINTS, "charge", "charging", "decharge", "discharge", "uncharge", "recharge", "coul", "coulomb", "elec", "electrostatics", "vdw", "lj", "bonded", "decouple", "decoupling"]);
 
 /** Stands where a word was taken out of a name. No folder name can hold it. */
-const GAP = "\0";
+export const GAP = "\0";
 /** A number that only gives folders an order: "1.", "02_", "step3-". */
 const ORDER = /^(?:step|stage)?[ ._-]?\d+[ ._)-]*(?=[\p{L}\0])/iu;
 /** The same after the word for complex or solvent: "complex_1_coul". */
@@ -90,7 +90,7 @@ function without(folder: string, gone: (word: string) => boolean): string {
 const wordsOf = (name: string): string[] => name.match(/\p{L}+/gu) ?? [];
 const isPart = (word: string) => PARTS.has(word.toLowerCase());
 const eachFolder = (name: string, change: (folder: string) => string): string => name.split("/").map(change).filter((folder) => folder !== "").join("/");
-const nameOf = (rest: string): string => eachFolder(rest, (folder) => without(folder, (word) => word === GAP));
+export const nameOf = (rest: string): string => eachFolder(rest, (folder) => without(folder, (word) => word === GAP));
 
 /** The legs on the two sides that stand for the same thing; one of them may be missing. */
 interface Member {
@@ -243,7 +243,7 @@ interface Result {
 const LAMBDA_ROUNDING = 5.0001e-5;
 
 /** True when two legs begin and end at the same λ. A component that only one of them has (a restraint in the complex) is not compared. */
-function sameEnds(a: Result, b: Result): boolean {
+export function sameEnds(a: Result, b: Result): boolean {
   return a.leg.lambdaNames.every((name, i) => {
     const j = b.leg.lambdaNames.indexOf(name);
     if (j < 0) return true;
@@ -252,7 +252,7 @@ function sameEnds(a: Result, b: Result): boolean {
   });
 }
 
-const rangeOf = ({ states }: EstimatorSummary): string => `from λ = ${formatLambda(states[0])} to ${formatLambda(states[states.length - 1])}`;
+export const rangeOf = ({ states }: EstimatorSummary): string => `from λ = ${formatLambda(states[0])} to ${formatLambda(states[states.length - 1])}`;
 
 /** Why there is no number. `absent`: a leg has no result of this estimator; another one may have. */
 export interface NoResult {

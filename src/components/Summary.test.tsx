@@ -101,3 +101,55 @@ describe("Summary of a binding calculation", () => {
     expect(texts(benzene, undefined, "pairs")[2]).toBe("Sum Coulomb + VDW – 4.00 ± 0.14 –");
   });
 });
+
+describe("Summary of repeats", () => {
+  const texts = (...args: Parameters<typeof rowsOf>) => rowsOf(...args).map((row) => row.text);
+  const legsWith = (values: Record<string, number>) => Object.fromEntries(Object.entries(values).map(([label, deltaF]) => [label, computed(label, [], deltaF)]));
+  const transfer = legsWith({ "water/rep1": 1, "water/rep2": 3, "octanol/rep1": 5, "octanol/rep2": 5 });
+
+  it("gives the mean above the repeats, and adds the means", () => {
+    expect(texts(transfer)).toEqual([
+      "+ water mean of 2 repeats 1 warning – 2.00 ± 1.00 –",
+      "water/rep1 2 – 1.00 ± 0.10 –",
+      "water/rep2 2 – 3.00 ± 0.10 –",
+      "+ octanol mean of 2 repeats – 5.00 ± 0.00 –",
+      "octanol/rep1 2 – 5.00 ± 0.10 –",
+      "octanol/rep2 2 – 5.00 ± 0.10 –",
+      "Sum water + octanol – 7.00 ± 1.00 –",
+    ]);
+  });
+
+  it("needs no sum for the repeats of one leg", () => {
+    expect(texts(legsWith({ rep1: 1, rep2: 3, rep3: 2 }))).toEqual(["All repeats mean of 3 repeats 1 warning – 2.00 ± 0.58 –", "rep1 2 – 1.00 ± 0.10 –", "rep2 2 – 3.00 ± 0.10 –", "rep3 2 – 2.00 ± 0.10 –"]);
+  });
+
+  it("gives one mean per pair of ligands, and below it the repeats and legs of the selected one", () => {
+    const edges = legsWith({ "A/complex/rep1": 5, "A/solvent/rep1": 4, "A/complex/rep2": 6, "A/solvent/rep2": 3, "B/complex/rep1": 1, "B/solvent/rep1": 1, "B/complex/rep2": 1 });
+    const missing = "No mean, because B/rep2 has no result. No solvent leg was found for B/complex/rep2.";
+    expect(texts(edges, undefined, "pairs", "A/solvent/rep2")).toEqual([
+      "A complex − solvent · mean of 2 repeats 1 warning – 2.00 ± 1.00 –",
+      `B complex − solvent · mean of 2 repeats ${missing}`,
+      expect.stringMatching(/^Repeats of A TI /),
+      "A/rep1 complex − solvent – 1.00 ± 0.14 –",
+      "A/rep2 complex − solvent – 3.00 ± 0.14 –",
+      expect.stringMatching(/^Legs of A\/rep2 States TI /),
+      "A/complex/rep2 2 – 6.00 ± 0.10 –",
+      "A/solvent/rep2 2 – 3.00 ± 0.10 –",
+    ]);
+    const marked = rowsOf(edges, undefined, "pairs", "A/solvent/rep2").map((row) => row.markup.includes('aria-selected="true"'));
+    expect(marked).toEqual([true, false, false, false, true, false, false, true]);
+  });
+
+  it("waits for every repeat", () => {
+    const { "water/rep2": _, ...some } = transfer;
+    const [mean] = rowsOf(some, Object.keys(transfer));
+    expect(mean.markup).toContain("animate-pulse");
+    expect(mean.text).toBe("+ water mean of 2 repeats");
+  });
+
+  it("explains the error of a mean only where there is one", () => {
+    expect(cardOf(transfer, Object.keys(transfer), "all")).toContain("SD/√n");
+    const benzene = legsWith({ Coulomb: 1, VDW: 2 });
+    expect(cardOf(benzene, Object.keys(benzene), "all")).not.toContain("SD/√n");
+  });
+});

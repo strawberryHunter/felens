@@ -1,10 +1,11 @@
 import { Download, TriangleAlert } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { sumLegs, type Estimate, type LegAnalysis } from "../lib/analysis";
 import type { EnergyUnit } from "../lib/constants";
 import { ESTIMATORS } from "../lib/figureData";
 import { decimalsFor, formatNumber, inUnit, resultsCsv } from "../lib/format";
-import { legsOf, pairLegs, pairResult, pairRow, pairWarnings, type Pair } from "../lib/pairs";
+import { legsOf, pairLegs, pairResult, pairRow, pairWarnings, type NoResult, type Pair } from "../lib/pairs";
+import { meanRow, repeatResult, repeatSets, spreadWarnings, type Repeat, type RepeatSet } from "../lib/repeats";
 import type { LegInfo } from "../lib/session";
 import { download } from "../pick";
 import { Button, Card, cx, Segmented } from "./ui";
@@ -83,37 +84,39 @@ function HeadRow({ title, states, unit }: { title: string; states?: string; unit
 /** How a row of the table looks that can be selected. */
 const rowClass = (selected: boolean, stale: boolean | undefined) => cx("cursor-pointer transition-colors", selected ? "bg-accent/[0.06]" : "hover:bg-raised/50", stale && "opacity-50");
 
-/** Complex minus solvent for one pair. A reason that holds for every estimator takes the place of the numbers. */
-function PairLine({
-  pair,
-  results,
-  analyses,
-  token,
-  unit,
+/** Complex minus solvent, or a mean over repeats. A reason that holds for every estimator takes the place of the numbers. */
+function ResultLine({
+  title,
+  note,
+  warnings,
+  cells,
+  waiting,
+  stale,
   decimals,
   selected,
   onSelect,
+  children,
 }: {
-  pair: Pair;
-  results: Record<string, Entry<LegAnalysis>>;
-  analyses: ReadonlyMap<string, LegAnalysis>;
-  token: object;
-  unit: EnergyUnit;
+  title: string;
+  note: string;
+  warnings: string[];
+  cells: (Estimate | NoResult)[];
+  waiting: boolean;
+  stale: boolean;
   decimals: number;
   selected: boolean;
   onSelect: () => void;
+  children?: ReactNode;
 }) {
-  const legs = legsOf(pair);
-  const waiting = !pair.problem && legs.some((id) => !results[id]);
-  const cells = ESTIMATORS.map((name) => pairResult(pair, analyses, name, unit));
   const reason = cells.every((cell) => "reason" in cell) ? cells.find((cell) => !cell.absent)?.reason : undefined;
   return (
-    <tr onClick={onSelect} aria-selected={selected} className={rowClass(selected, legs.some((id) => results[id] && results[id].token !== token))}>
+    <tr onClick={onSelect} aria-selected={selected} className={rowClass(selected, stale)}>
       <td colSpan={2} className="border-b border-line/70 px-5 py-3">
         <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <span className="font-medium text-ink">{pair.name || pair.formula}</span>
-          {pair.name && <span className="text-[12.5px] text-muted">{pair.formula}</span>}
-          <WarningCount warnings={pairWarnings(pair, analyses)} />
+          {children}
+          <span className="font-medium text-ink">{title}</span>
+          {note && <span className="text-[12.5px] text-muted">{note}</span>}
+          <WarningCount warnings={warnings} />
         </span>
       </td>
       {!waiting && reason ? (
@@ -174,9 +177,123 @@ export function Summary({
   const sign = (id: string) => signs[id] ?? (inSolvent.has(id) ? -1 : 1);
   // With several pairs only some legs are listed below them: those of the pair the selected leg is in, or those in no pair.
   const chosen = pairs.find((pair) => legsOf(pair).some((id) => id === selected));
-  const listed = !paired || pairs.length === 1 ? legs : legs.filter(({ id }) => (chosen ? legsOf(chosen).includes(id) : !pairs.some((pair) => legsOf(pair).includes(id))));
-  const heading = !paired || pairs.length === 1 ? "Leg" : chosen ? `Legs of ${chosen.name || chosen.formula}` : "Legs without a pair";
+  const listed = !paired ? [] : pairs.length === 1 ? legs : legs.filter(({ id }) => (chosen ? legsOf(chosen).includes(id) : !pairs.some((pair) => legsOf(pair).includes(id))));
+  const heading = pairs.length === 1 ? "Leg" : chosen ? `Legs of ${chosen.name || chosen.formula}` : "Legs without a pair";
   const temperatures = [...new Set(legs.map((l) => l.temperature))].join(" / ");
+
+  // What was run more than once is one line with its mean: pairs in one view, legs in the other.
+  const pairSets = useMemo(() => repeatSets(pairs), [pairs]);
+  const legSets = useMemo(() => repeatSets(legs.map((leg) => ({ name: leg.label, leg }))), [legs]);
+  const setOf = (pair: Pair | undefined) => pairSets.find((set) => set.items.some((item) => item === pair));
+  const lines = pairs.filter((pair) => (setOf(pair)?.items[0] ?? pair) === pair);
+  const repeats = setOf(chosen);
+  const items = legs.flatMap((leg) => {
+    const set = legSets.find((one) => one.items.some((item) => item.leg === leg));
+    return set && set.items[0].leg !== leg ? [] : [{ leg, set, label: set ? set.name || "All repeats" : leg.label }];
+  });
+  const legResult = (leg: LegInfo, name: (typeof ESTIMATORS)[number]): Estimate | NoResult => {
+    const a = byId.get(leg.id);
+    return total(a, name) ?? { reason: a ? (a.unavailable[name] ?? `No ${name} result.`) : "A leg has no result.", ...(a && { absent: true }) };
+  };
+  /** The mean of a set by every estimator, and what to warn about. */
+  const meanOf = <T extends { name: string }>(set: RepeatSet<T>, ids: (item: T) => string[], resultOf: (item: T, name: (typeof ESTIMATORS)[number]) => Estimate | NoResult) => {
+    const of = Object.fromEntries(ESTIMATORS.map((name) => [name, set.items.map((item): Repeat => ({ name: item.name, legs: ids(item), result: resultOf(item, name) }))])) as Record<(typeof ESTIMATORS)[number], Repeat[]>;
+    return { results: ESTIMATORS.map((name) => repeatResult(of[name], byId, name)), warnings: spreadWarnings(of) };
+  };
+  const meanOfPairs = (set: RepeatSet<Pair>) => meanOf(set, legsOf, (pair, name) => pairResult(pair, byId, name, unit));
+  const meanOfLegs = (set: (typeof legSets)[number]) => meanOf(set, (item) => [item.leg.id], (item, name) => legResult(item.leg, name));
+  const itemTotal = (leg: LegInfo, set: (typeof legSets)[number] | undefined, name: (typeof ESTIMATORS)[number]): Estimate | undefined => {
+    const result = set ? meanOfLegs(set).results[ESTIMATORS.indexOf(name)] : legResult(leg, name);
+    return "reason" in result ? undefined : result;
+  };
+  const isStale = (ids: string[]) => ids.some((id) => results[id] && results[id].token !== token);
+  const csvRows = () => {
+    const row = (name: string, kind: string, count: number, results: (Estimate | NoResult)[], temperature: number) => meanRow(name, kind, count, temperature, Object.fromEntries(ESTIMATORS.map((estimator, i) => [estimator, results[i]])));
+    if (!paired) return legSets.map((set) => row(set.name, "total", set.items.length, meanOfLegs(set).results, set.items[0].leg.temperature));
+    const pairRows = pairs.map((pair) => pairRow(pair, byId, unit));
+    return [...pairSets.map((set) => row(set.name, "complex - solvent", set.items.length, meanOfPairs(set).results, pairRows[pairs.indexOf(set.items[0])].temperature)), ...pairRows];
+  };
+
+  const signButton = (id: string, label: string) => (
+    <button
+      type="button"
+      title={sign(id) === 1 ? "Added in the sum. Click to subtract." : "Subtracted in the sum. Click to add."}
+      aria-label={`${label}: ${sign(id) === 1 ? "added in" : "subtracted from"} the sum`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onSign(id, sign(id) === 1 ? -1 : 1);
+      }}
+      className="grid size-6 shrink-0 place-items-center rounded-md border border-line bg-surface text-[14px] font-semibold leading-none text-ink transition-colors hover:border-muted/50 hover:bg-raised"
+    >
+      {sign(id) === 1 ? "+" : "−"}
+    </button>
+  );
+  const legLine = (leg: LegInfo, lead?: ReactNode) => {
+    const entry = results[leg.id];
+    const a = byId.get(leg.id);
+    const failed = entry && "error" in entry.value ? entry.value.error : null;
+    const states = a ? (a.mbar ?? a.bar ?? a.ti)?.states.length : undefined;
+    return (
+      <tr
+        key={leg.id}
+        onClick={() => onSelect(leg.id)}
+        aria-selected={leg.id === selected}
+        className={rowClass(leg.id === selected, entry && entry.token !== token)}
+      >
+        <td className="border-b border-line/70 px-5 py-3">
+          <span className="flex items-center gap-2.5">
+            {lead}
+            <span className="font-medium text-ink">{leg.label}</span>
+            {a && <WarningCount warnings={a.warnings} />}
+          </span>
+        </td>
+        <td className="border-b border-line/70 px-3 py-3 text-right tabular-nums text-muted">{states ?? ""}</td>
+        {failed ? (
+          <td colSpan={3} className="border-b border-line/70 px-5 py-3 text-right text-[13px] text-warn">
+            {failed}
+          </td>
+        ) : (
+          ESTIMATORS.map((name) => (
+            <td key={name} className="whitespace-nowrap border-b border-line/70 px-5 py-3 text-right tabular-nums">
+              {a ? <Value estimate={total(a, name)} decimals={decimals} reason={a.unavailable[name]} /> : PULSE}
+            </td>
+          ))
+        )}
+      </tr>
+    );
+  };
+  const pairLine = (pair: Pair, isSelected: boolean) => (
+    <ResultLine
+      key={legsOf(pair).join()}
+      title={pair.name || pair.formula}
+      note={pair.name && pair.formula}
+      warnings={pairWarnings(pair, byId)}
+      cells={ESTIMATORS.map((name) => pairResult(pair, byId, name, unit))}
+      waiting={!pair.problem && legsOf(pair).some((id) => !results[id])}
+      stale={isStale(legsOf(pair))}
+      decimals={decimals}
+      selected={isSelected}
+      onSelect={() => onSelect(legsOf(pair)[0])}
+    />
+  );
+  const pairMeanLine = (set: RepeatSet<Pair>, isSelected: boolean) => {
+    const ids = set.items.flatMap(legsOf);
+    const { results: cells, warnings } = meanOfPairs(set);
+    return (
+      <ResultLine
+        key={`mean ${ids.join()}`}
+        title={set.name || set.items[0].formula}
+        note={`${set.name ? `${set.items[0].formula} · ` : ""}mean of ${set.items.length} repeats`}
+        warnings={warnings}
+        cells={cells}
+        waiting={!set.items.some((pair) => pair.problem) && ids.some((id) => !results[id])}
+        stale={isStale(ids)}
+        decimals={decimals}
+        selected={isSelected}
+        onSelect={() => onSelect(ids[0])}
+      />
+    );
+  };
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 px-5 pb-3 pt-4">
@@ -189,7 +306,7 @@ export function Summary({
           disabled={done.length === 0}
           onClick={() => {
             setFailure(null);
-            download("felens-results.csv", new Blob([resultsCsv(done, unit, paired ? pairs.map((pair) => pairRow(pair, byId, unit)) : [])], { type: "text/csv" })).catch((error: unknown) => setFailure(error instanceof Error ? error.message : String(error)));
+            download("felens-results.csv", new Blob([resultsCsv(done, unit, csvRows())], { type: "text/csv" })).catch((error: unknown) => setFailure(error instanceof Error ? error.message : String(error)));
           }}
         >
           CSV
@@ -200,77 +317,48 @@ export function Summary({
           <thead>{paired ? <HeadRow title="Complex − solvent" unit={unit} /> : <HeadRow title="Leg" states="States" unit={unit} />}</thead>
           <tbody>
             {paired &&
-              pairs.map((pair) => (
-                <PairLine
-                  key={legsOf(pair).join()}
-                  pair={pair}
-                  results={results}
-                  analyses={byId}
-                  token={token}
-                  unit={unit}
-                  decimals={decimals}
-                  selected={pairs.length > 1 && pair === chosen}
-                  onSelect={() => onSelect(legsOf(pair)[0])}
-                />
-              ))}
+              lines.map((pair) => {
+                const set = setOf(pair);
+                return set ? pairMeanLine(set, lines.length > 1 && set === repeats) : pairLine(pair, lines.length > 1 && pair === chosen);
+              })}
+            {paired && repeats && <HeadRow title={repeats.name ? `Repeats of ${repeats.name}` : "Repeats"} unit={unit} />}
+            {paired && repeats?.items.map((pair) => pairLine(pair, pair === chosen))}
             {paired && <HeadRow title={heading} states="States" unit={unit} />}
-            {listed.map((leg) => {
-              const entry = results[leg.id];
-              const a = byId.get(leg.id);
-              const failed = entry && "error" in entry.value ? entry.value.error : null;
-              const states = a ? (a.mbar ?? a.bar ?? a.ti)?.states.length : undefined;
-              return (
-                <tr
-                  key={leg.id}
-                  onClick={() => onSelect(leg.id)}
-                  aria-selected={leg.id === selected}
-                  className={rowClass(leg.id === selected, entry && entry.token !== token)}
-                >
-                  <td className="border-b border-line/70 px-5 py-3">
-                    <span className="flex items-center gap-2.5">
-                      {legs.length > 1 && !paired && (
-                        <button
-                          type="button"
-                          title={sign(leg.id) === 1 ? "Added in the sum. Click to subtract." : "Subtracted in the sum. Click to add."}
-                          aria-label={`${leg.label}: ${sign(leg.id) === 1 ? "added in" : "subtracted from"} the sum`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onSign(leg.id, sign(leg.id) === 1 ? -1 : 1);
-                          }}
-                          className="grid size-6 shrink-0 place-items-center rounded-md border border-line bg-surface text-[14px] font-semibold leading-none text-ink transition-colors hover:border-muted/50 hover:bg-raised"
-                        >
-                          {sign(leg.id) === 1 ? "+" : "−"}
-                        </button>
-                      )}
-                      <span className="font-medium text-ink">{leg.label}</span>
-                      {a && <WarningCount warnings={a.warnings} />}
-                    </span>
-                  </td>
-                  <td className="border-b border-line/70 px-3 py-3 text-right tabular-nums text-muted">{states ?? ""}</td>
-                  {failed ? (
-                    <td colSpan={3} className="border-b border-line/70 px-5 py-3 text-right text-[13px] text-warn">
-                      {failed}
-                    </td>
-                  ) : (
-                    ESTIMATORS.map((name) => (
-                      <td key={name} className="whitespace-nowrap border-b border-line/70 px-5 py-3 text-right tabular-nums">
-                        {a ? <Value estimate={total(a, name)} decimals={decimals} reason={a.unavailable[name]} /> : PULSE}
-                      </td>
-                    ))
-                  )}
-                </tr>
-              );
-            })}
-            {legs.length > 1 && !paired && (
+            {(paired ? listed : []).map((leg) => legLine(leg))}
+            {!paired &&
+              items.flatMap(({ leg, set, label }) => {
+                const button = items.length > 1 && signButton(leg.id, label);
+                if (!set) return [legLine(leg, button)];
+                const ids = set.items.map((item) => item.leg.id);
+                const { results: cells, warnings } = meanOfLegs(set);
+                return [
+                  <ResultLine
+                    key={`mean ${leg.id}`}
+                    title={label}
+                    note={`mean of ${ids.length} repeats`}
+                    warnings={warnings}
+                    cells={cells}
+                    waiting={ids.some((id) => !results[id])}
+                    stale={isStale(ids)}
+                    decimals={decimals}
+                    selected={false}
+                    onSelect={() => onSelect(leg.id)}
+                  >
+                    {button}
+                  </ResultLine>,
+                  ...set.items.map((item) => legLine(item.leg, <span className={items.length > 1 ? "w-6" : "w-2"} />)),
+                ];
+              })}
+            {items.length > 1 && !paired && (
               <tr className="bg-raised/30">
                 <td className="px-5 py-3 font-medium text-ink" colSpan={2}>
                   Sum
-                  <span className="ml-2 text-[12.5px] font-normal text-muted">{legs.map((leg, i) => `${sign(leg.id) === 1 ? (i === 0 ? "" : "+ ") : "− "}${leg.label}`).join(" ")}</span>
+                  <span className="ml-2 text-[12.5px] font-normal text-muted">{items.map(({ leg, label }, i) => `${sign(leg.id) === 1 ? (i === 0 ? "" : "+ ") : "− "}${label}`).join(" ")}</span>
                 </td>
                 {ESTIMATORS.map((name) => (
                   <td key={name} className="whitespace-nowrap px-5 py-3 text-right tabular-nums">
                     <Value
-                      estimate={mixed ? undefined : sumLegs(legs.map((leg, i) => ({ estimate: total(analyses[i], name), sign: sign(leg.id) })))}
+                      estimate={mixed ? undefined : sumLegs(items.map(({ leg, set }) => ({ estimate: itemTotal(leg, set, name), sign: sign(leg.id) })))}
                       decimals={decimals}
                       reason={mixed ? "The legs are at different temperatures: choose kJ/mol or kcal/mol to add them." : "A leg has no result for this estimator."}
                     />
@@ -293,6 +381,8 @@ export function Summary({
         </p>
       )}
       <p className={cx("px-5 py-2.5 text-[12.5px] leading-relaxed text-muted", !paired && "border-t border-line")}>
+        {(paired ? pairSets : legSets).length > 0 &&
+          "Runs whose folder names differ only in the number after rep, repeat, replica, replicate, run, trial or seed are repeats. The error of their mean is SD/√n, from how far they lie apart; with two or three repeats it is itself uncertain. "}
         From the first to the last sampled state of each leg, ± one standard error, at {temperatures} K. The BAR error of a leg is the errors of its steps added in quadrature.
       </p>
     </Card>

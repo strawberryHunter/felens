@@ -44,9 +44,11 @@ export function toCsv(header: string[], rows: (string | number)[][]): string {
   return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\n") + "\n";
 }
 
-/** Complex minus solvent for one pair of legs, in the unit of the table. */
+/** Complex minus solvent for one pair of legs, or a mean over repeats, in the unit of the table. */
 export interface PairRow {
   name: string;
+  /** What the line holds; "complex - solvent" when not given. */
+  kind?: string;
   /** In K; NaN when the legs ran at different temperatures. */
   temperature: number;
   estimates: Partial<Record<EstimatorName, Estimate>>;
@@ -55,12 +57,12 @@ export interface PairRow {
 /**
  * Every result of the legs as one tidy table: per leg and estimator the total between the first
  * and last sampled state, then every step between neighbouring states. Complex minus solvent
- * comes first where there are pairs.
+ * and means over repeats come first where there are any.
  */
 export function resultsCsv(analyses: LegAnalysis[], unit: EnergyUnit, pairs: PairRow[] = []): string {
   const rows: (string | number)[][] = [];
-  for (const { name, temperature, estimates } of pairs) {
-    for (const [estimator, e] of Object.entries(estimates)) rows.push([name, estimator, "complex - solvent", "", "", "", "", e.deltaF, e.dDeltaF, unit, temperature]);
+  for (const { name, kind, temperature, estimates } of pairs) {
+    for (const [estimator, e] of Object.entries(estimates)) rows.push([name, estimator, kind ?? "complex - solvent", "", "", "", "", e.deltaF, e.dDeltaF, unit, temperature]);
   }
   for (const a of analyses) {
     for (const name of ["TI", "BAR", "MBAR"] as const) {
