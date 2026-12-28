@@ -7,7 +7,7 @@ and the estimators run in the browser tab; nothing is uploaded and nothing has t
 
 **Live app:** https://strawberryhunter.github.io/felens/
 
-Status: early (0.5). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
+Status: early (0.6). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
 [What is missing](#what-is-missing).
 
 ## What it does
@@ -32,6 +32,7 @@ Status: early (0.5). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
   quadrature, one line for every pair of ligands that is open; see
   [Complex minus solvent](#complex-minus-solvent). A sum over all legs, each with the sign you
   choose, is there too.
+- Gives the mean of repeated runs with the standard error between them; see [Repeats](#repeats).
 - Shows, per leg: ΔG between neighbouring states for the three estimators, the MBAR overlap
   matrix, ⟨dH/dλ⟩ along λ, and the forward and backward convergence. Every figure has its
   numbers as a table and downloads as SVG, PNG or CSV.
@@ -51,8 +52,8 @@ Two legs are a pair when their folder names differ in one word only, upper or lo
 
 So `A~B/complex` and `A~B/solvent` give one line, `A~C/complex` and `A~C/solvent` the next. Legs
 that hold one part of the path each are added first, when their folders say so (`decharge`, `vdw`,
-`recharge`, `coul`, `restraints` and the like). Repeats (`rep1`, `rep2`) are never added: each is a
-line of its own.
+`recharge`, `coul`, `restraints` and the like). Repeats (`rep1`, `rep2`) are never added: the line
+gives their mean.
 
 The line gives a reason in place of a number when a leg or a part has no partner, when more than
 one leg fits, or when the two legs do not begin and end at the same λ. A restraint that only the
@@ -64,6 +65,25 @@ correction for restraints, which FELens does not work out.
 
 Where the names do not tell, or with `All legs`, every leg has a sign to choose and the table ends
 with their sum. The CSV holds the lines as `complex - solvent`, before the legs.
+
+## Repeats
+
+Runs are repeats when their folder names differ only in the number after `rep`, `repeat`, `replica`,
+`replicate`, `run`, `trial` or `seed`: `water/rep1`, `water/rep2`. Bare numbers (`1`, `2`) do not
+count, because they may stand for ligands. The files of one repeat have to share a folder: with a
+folder per window and the repeats inside it (`lambda0/rep1`), the samples of all repeats are used
+together as one leg.
+
+The table gives the mean and SD/√n, the standard error from how far the n repeats lie apart, and
+every repeat below it. With two or three repeats this error is itself uncertain. There is a reason
+in place of a mean when a repeat has no result, lacks a leg, or ran at another temperature or
+between other end states. A warning appears when the standard deviation is more than twice the
+error of a single repeat.
+
+For complex minus solvent, the difference is taken within each repeat number first and then
+averaged. With `All legs`, and where no complex is found, each leg is averaged first and the sum
+runs over the means, with their errors in quadrature. Both ways give the same value; the errors
+differ a little.
 
 ## Run it
 
@@ -113,6 +133,10 @@ and its files that are broken on purpose; 109 files):
 Complex minus solvent was checked on the three sets that have both legs (ABFE, BACE and TYK2),
 from the files to the line on the page: within 1.4e-13 kT of the same sums over the legs of
 alchemlyb, on all rows and on the thinned ones.
+
+Means over repeats were checked on the ABFE and benzene sets with every window cut into three parts
+of equal length that stood for three repeats: the nine means and standard errors on the page are
+within 5e-13 kcal/mol of those worked out in Python from the legs of alchemlyb.
 
 The differences are absolute, for free energies of up to 102 kT. They come from rounding and from
 the tolerance of the solvers, and their last digits change with the version of Node.js (these are
@@ -203,7 +227,7 @@ Where FELens differs from alchemlyb on purpose:
   file, as alchemlyb does, not read from the TIME(PS) column. The results do not depend on
   them.
 - Block averages, bootstrap errors, λ-schedule suggestions.
-- Networks of ligand pairs: cycle closure, and a mean over repeats.
+- Networks of ligand pairs: cycle closure.
 - Very long runs: the numbers of all open files stay in memory. 6.2 GB of files at once were
   read in Chrome on a laptop with 36 GB of memory, and more was not tried; where the memory does
   not suffice the page says so (see
