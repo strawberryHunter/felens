@@ -7,7 +7,7 @@ and the estimators run in the browser tab; nothing is uploaded and nothing has t
 
 **Live app:** https://strawberryhunter.github.io/felens/
 
-Status: early (0.6). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
+Status: early (0.7). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
 [What is missing](#what-is-missing).
 
 ## What it does
@@ -33,6 +33,8 @@ Status: early (0.6). GROMACS `dhdl.xvg` and `.edr`, AMBER output files. See
   [Complex minus solvent](#complex-minus-solvent). A sum over all legs, each with the sign you
   choose, is there too.
 - Gives the mean of repeated runs with the standard error between them; see [Repeats](#repeats).
+- Sums the pairs around every cycle of ligands and gives the pairs after closure; see
+  [Cycles](#cycles).
 - Shows, per leg: ΔG between neighbouring states for the three estimators, the MBAR overlap
   matrix, ⟨dH/dλ⟩ along λ, and the forward and backward convergence. Every figure has its
   numbers as a table and downloads as SVG, PNG or CSV.
@@ -84,6 +86,25 @@ For complex minus solvent, the difference is taken within each repeat number fir
 averaged. With `All legs`, and where no complex is found, each leg is averaged first and the sum
 runs over the means, with their errors in quadrature. Both ways give the same value; the errors
 differ a little.
+
+## Cycles
+
+When the pairs form a cycle (`A~B`, `B~C`, `A~C`), the page has a view `Cycles`. ΔΔG around a cycle
+has to add up to zero, so what is left shows how far the pairs are off. The view gives this sum and
+its error for the shortest cycles through every pair, and marks a sum of more than three times its
+error. Pairs that were repeated go in with their mean.
+
+Below are the pairs after closure: the values that fit all pairs best by least squares, each pair
+weighted by 1/error² (the maximum likelihood estimate of Xu, J. Chem. Inf. Model. 59, 4720 (2019),
+as in cinnabar). Their errors hold only where the cycles close within theirs; where one does not,
+look for the pair that is wrong first. An error that all pairs share does not show in a cycle. With
+two or three repeats the errors, and with them the weights, are uncertain.
+
+The two ligands are read from the name of the pair, the one at λ = 0 first. Between them stands
+`~`, `->`, `→`, `..`, `--`, `__`, `_to_` or `_vs_`. A single `_` or `-` counts too (`lig_1_lig_2` is split in
+the middle) when the pairs then form a cycle. There is a reason in place of a number when a pair has
+no result, or when pairs ran at different temperatures or between different end states. The CSV
+holds the lines as `complex - solvent after cycle closure` and `sum around a cycle`.
 
 ## Run it
 
@@ -138,7 +159,17 @@ Means over repeats were checked on the ABFE and benzene sets with every window c
 of equal length that stood for three repeats: the nine means and standard errors on the page are
 within 5e-13 kcal/mol of those worked out in Python from the legs of alchemlyb.
 
-The differences are absolute, for free energies of up to 102 kT. They come from rounding and from
+Cycle closure was compared with cinnabar 0.6.1 on the 58 pairs of its own example and on 300 random
+networks: the sums around the cycles are within 4e-15 kcal/mol, and the pairs after closure with
+their errors within 5e-12 kcal/mol ([validation/cinnabar.md](validation/cinnabar.md)). To repeat it,
+with `example.csv` from the repository of cinnabar:
+
+```
+python scripts/reference/cinnabar_ref.py example.csv networks.json
+npm run compare-cinnabar -- networks.json --write validation/cinnabar.md
+```
+
+The differences from alchemlyb are absolute, for free energies of up to 102 kT. They come from rounding and from
 the tolerance of the solvers, and their last digits change with the version of Node.js (these are
 from 22.24).
 
@@ -227,7 +258,7 @@ Where FELens differs from alchemlyb on purpose:
   file, as alchemlyb does, not read from the TIME(PS) column. The results do not depend on
   them.
 - Block averages, bootstrap errors, λ-schedule suggestions.
-- Networks of ligand pairs: cycle closure.
+- Networks of ligand pairs: ΔG of each ligand, and comparison with measured values.
 - Very long runs: the numbers of all open files stay in memory. 6.2 GB of files at once were
   read in Chrome on a laptop with 36 GB of memory, and more was not tried; where the memory does
   not suffice the page says so (see
