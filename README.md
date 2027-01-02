@@ -284,6 +284,10 @@ for BAR; Klimovich, Shirts and Mobley, J. Comput. Aided Mol. Des. 29, 397 (2015)
 overlap and convergence checks; and alchemlyb (Wu et al., J. Open Source Softw. 9, 6934
 (2024)), whose results FELens reproduces.
 
+## Contact
+
+Need this for larger projects or in a company setting? [Open an issue](https://github.com/strawberryHunter/felens/issues) to get in touch.
+
 ## Licence
 
 [MIT](LICENSE). The licences of the work FELens builds on are in
